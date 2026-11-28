@@ -2,6 +2,17 @@
 
 Notable changes to Kitrove are recorded here.
 
+## 0.1.0
+
+First regular release for Apple Silicon macOS, x86-64 Linux and Windows.
+
+- Collect portable skills once, including shared Claude skill folders visible
+  to OpenCode. Review and approval precede collection and tool placement.
+- Use the guided terminal menu to find skills, add skills or packs to a tool,
+  share a collection, check local storage or configure a new computer.
+- Verify downloads and use the guarded installer for explicitly listed
+  predecessor versions. Binary rollback cannot restore collection data.
+
 ## 0.1.0-rc.5.25
 
 Acceptance preview for Apple Silicon macOS, x86-64 Linux and Windows.

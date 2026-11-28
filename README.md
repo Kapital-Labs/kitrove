@@ -33,16 +33,15 @@ kitrove --version
 kitrove init
 ```
 
-The Homebrew cask installs the latest reviewed preview, not a stable release.
-Start with a new isolated collection and empty destinations using
-disposable capabilities. Preview recommended skills, exclude entries by number,
+The Homebrew cask installs Kitrove for Apple Silicon. Run `kitrove --version`
+to confirm you have `0.1.0`. Preview recommended skills, exclude entries by number,
 and approve the displayed ready set once or review individually. Application
 remains separately confirmed. Existing-install conflicts are not overwritten.
 
 Already using the `kitrove` cask? Follow the
 [Homebrew upgrade steps](docs/GETTING-STARTED.md#upgrade-with-homebrew).
 [Getting started](docs/GETTING-STARTED.md) also covers setup and verified downloads
-for Linux and Windows. Intel Macs are unsupported in this preview. Homebrew and
+for Linux and Windows. macOS downloads require Apple Silicon. Homebrew and
 the reviewed tap are your package trust authority. Keep using Homebrew for the
 executable it installed.
 

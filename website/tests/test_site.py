@@ -232,7 +232,7 @@ class SiteTests(unittest.TestCase):
         self.assertIn("**Add skills to collection**", quick)
         self.assertIn("handoff is included in RC5.17", quick)
         self.assertIn("11 names are already", quick)
-        self.assertIn("Quick skill collection (RC5.24)", quick)
+        self.assertTrue(quick.startswith("# Quick skill collection\n"))
         self.assertNotIn("Next-preview improvement", quick)
         self.assertNotIn("These improvements require a future release", quick)
 
