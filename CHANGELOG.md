@@ -2,6 +2,20 @@
 
 Notable changes to Kitrove are recorded here.
 
+## 0.1.0-rc.5.25
+
+Acceptance preview for Apple Silicon macOS, x86-64 Linux and Windows.
+
+### Fixed
+
+- Count one skill folder once when a second tool discovers the same source.
+  Separate folders with the same name still require a source choice.
+
+### Installer acceptance
+
+- Enable the guarded installer to exercise the exact RC5.24 to RC5.25 pair
+  with disposable collections and machine state.
+
 ## 0.1.0-rc.5.24
 
 Evaluation preview for Apple Silicon macOS, x86-64 Linux and Windows.
