@@ -1,0 +1,40 @@
+name: Clean Mac release acceptance
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Exact published Kitrove release tag
+        required: true
+        type: string
+      source:
+        description: Independently verified release source commit
+        required: true
+        type: string
+      archive_sha256:
+        description: Independently verified Apple Silicon application archive SHA-256
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  first-skill:
+    if: github.ref == 'refs/heads/main'
+    runs-on: macos-15
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build the independent application verifier
+        run: |
+          rustup toolchain install stable --profile minimal
+          cargo +stable build --locked --package kitrove-installer
+      - name: Verify the signed release and collect one skill
+        env:
+          KITROVE_ACCEPTANCE_TAG: ${{ inputs.tag }}
+          KITROVE_ACCEPTANCE_SOURCE: ${{ inputs.source }}
+          KITROVE_ACCEPTANCE_ARCHIVE: ${{ inputs.archive_sha256 }}
+        run: python3 -IB scripts/clean_mac_skill_journey.py target/debug/kitrove-installer
