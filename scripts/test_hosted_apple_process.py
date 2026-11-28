@@ -237,21 +237,47 @@ child.wait(timeout=5)
             with self.subTest(cancellation=number, attempt=attempt), tempfile.TemporaryDirectory() as directory:
                 child_pid = Path(directory) / 'child.pid'
                 fixture = '''
-import os, signal, subprocess, sys, time
+import signal, subprocess, sys, time
 signal.signal(signal.SIGTERM, signal.SIG_IGN)
-child = subprocess.Popen([sys.executable, '-c',
-    'import signal,time; signal.signal(signal.SIGTERM, signal.SIG_IGN); time.sleep(30)'],
+child = subprocess.Popen([sys.executable, '-c', sys.argv[2], sys.argv[1]],
     stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-open(sys.argv[1], 'w').write(str(child.pid))
+time.sleep(30)
+'''
+                descendant = '''
+import os, pathlib, signal, sys, time
+signal.signal(signal.SIGTERM, signal.SIG_IGN)
+ready = pathlib.Path(sys.argv[1])
+pending = ready.with_suffix('.pending')
+pending.write_text(str(os.getpid()))
+pending.replace(ready)
 time.sleep(30)
 '''
                 stop = threading.Event()
+                ready = threading.Event()
+                spawn = subprocess.Popen
+
+                def launch_ready(*args, **kwargs):
+                    # Start the unchanged operation timeout after the synthetic
+                    # descendant has installed its signal handler and reported its PID.
+                    owner = spawn(*args, **kwargs)
+                    try:
+                        deadline = time.monotonic() + 5
+                        while not child_pid.is_file():
+                            if owner.poll() is not None or time.monotonic() >= deadline:
+                                self.fail('owned descendant did not reach its readiness checkpoint')
+                            time.sleep(0.01)
+                        ready.set()
+                        return owner
+                    except BaseException:
+                        try:
+                            process.stop_process_group(owner.pid, lambda: owner.poll() is not None)
+                        finally:
+                            owner.stdout.close()
+                            owner.stderr.close()
+                        raise
 
                 def cancel():
-                    deadline = time.monotonic() + 5
-                    while not child_pid.exists() and time.monotonic() < deadline:
-                        if stop.wait(0.01):
-                            return
+                    ready.wait()
                     if not stop.wait(0.1):
                         os.kill(os.getpid(), number)
 
@@ -260,13 +286,15 @@ time.sleep(30)
                     thread.start()
                 try:
                     expected = process.ProcessCancelled if number else process.ProcessTimeout
-                    with self.assertRaises(expected):
-                        process.run_owned([sys.executable, '-c', fixture, str(child_pid)],
+                    with patch.object(process.subprocess, 'Popen', side_effect=launch_ready), \
+                            self.assertRaises(expected):
+                        process.run_owned([sys.executable, '-c', fixture, str(child_pid), descendant],
                             timeout=5 if number else 0.5)
                 except process.ProcessCleanupError as error:
                     self.fail('owned cleanup refused [' + error.category + ']')
                 finally:
                     stop.set()
+                    ready.set()
                     if thread:
                         thread.join()
                 pid = int(child_pid.read_text())
