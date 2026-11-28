@@ -65,8 +65,9 @@ Kitrove then scans your user-level skills and summarizes the sources.
 Enter previews eligible skills. Type `v` to browse numbered copies, `/name` to
 filter, and `next` to page. Use `1,4,7` to choose specific copies or
 `all,-3,-8` to exclude copies 3 and 8. Numbers belong to this scan.
-The same directory can appear through multiple tools; review source tools and
-scopes, not just names. Ambiguous names do not silently pick a source.
+When Claude Code and OpenCode see the same skill folder, the collection
+preview counts it once. If separate folders use the same name, choose which
+source to collect.
 
 If repeated names leave nothing ready to collect, choose a numbered source tool
 to preview its copies with your exclusions still applied. You can also type

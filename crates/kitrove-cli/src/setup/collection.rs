@@ -123,7 +123,7 @@ pub(super) fn collect_report<R: PromptInput, W: Write>(
     let mut inventory_start = 0;
     let mut inventory_filter = String::new();
     'selection: loop {
-        let selected = if let Some(indices) = next_selection.take() {
+        let mut selected = if let Some(indices) = next_selection.take() {
             indices
         } else {
             loop {
@@ -200,7 +200,9 @@ pub(super) fn collect_report<R: PromptInput, W: Write>(
             dialog.say("Collection skipped.")?;
             return Ok(Vec::new());
         }
-        let (items, skipped) = preview(dialog, root, report, &candidates, &selected)?;
+        let aliases = collection_selection::shared_source_aliases(report, &candidates, &selected);
+        selected.retain(|index| !aliases.contains(index));
+        let (items, skipped) = preview(dialog, root, report, &candidates, &selected, &aliases)?;
         let sources = if items.is_empty() && skipped.has_ambiguity() {
             collection_selection::source_choices(&candidates, &selected)
         } else {
@@ -371,12 +373,16 @@ fn preview<R: PromptInput, W: Write>(
     report: &ScanReport,
     candidates: &[&ScanEntry],
     selected: &[usize],
+    aliases: &BTreeSet<usize>,
 ) -> Result<(Vec<PreviewedItem>, Skipped), CliError> {
     let mut manifest = load_manifest(root)?;
     let mut items = Vec::new();
     let mut skipped = Skipped::default();
     dialog.heading("Adoption preview (no writes)")?;
     for (index, entry) in candidates.iter().enumerate() {
+        if aliases.contains(&index) {
+            continue;
+        }
         if !selected.contains(&index) {
             skipped.push(
                 "excluded by selection",
@@ -433,6 +439,9 @@ fn preview<R: PromptInput, W: Write>(
         .collect::<BTreeSet<_>>()
         .len();
     skipped.summary(dialog, selected.len(), selected_names, items.len())?;
+    if !aliases.is_empty() {
+        dialog.hint("  A source also seen through another tool is counted once.")?;
+    }
     if !items.is_empty() {
         for item in items.iter().take(6) {
             dialog.say(&format!("  Ready: {}", item.id.as_str()))?;

@@ -235,6 +235,10 @@ def duplicate_source_decision(key, adopt):
         skill.parent.mkdir(parents=True)
         original = b"---\nname: shared\ndescription: Synthetic source choice.\n---\nKeep native bytes.\n"
         skill.write_bytes(original)
+        other = root / "home/.pi/agent/skills/shared/SKILL.md"
+        other.parent.mkdir(parents=True)
+        other_original = original.replace(b"Keep native bytes.", b"Different skill body.")
+        other.write_bytes(other_original)
         env = os.environ.copy()
         for name in ("KITROVE_ENV", "XDG_DATA_HOME"):
             env.pop(name, None)
@@ -254,6 +258,7 @@ def duplicate_source_decision(key, adopt):
             session.prompt(b"Choose a tool's copies to preview")
             session.restored()
             assert b"1. claude (1 selected copy)" in session.output
+            assert b"2. pi (1 selected copy)" in session.output
             assert b"Omitted:" not in session.output
             session.output = b""
             session.send(key)
@@ -278,6 +283,7 @@ def duplicate_source_decision(key, adopt):
             else:
                 assert before == after
             assert skill.read_bytes() == original
+            assert other.read_bytes() == other_original
         finally:
             session.close()
 
