@@ -1,6 +1,4 @@
-# Quick skill collection (RC5.24)
-
-These steps describe the RC5.24 preview.
+# Quick skill collection
 
 Run `kitrove` and choose **Find or collect skills**, or use **Collect skills
 from this computer** in `kitrove configure`. The scan summarizes eligible
@@ -65,7 +63,9 @@ machine identity, trust and deployment receipts remain local.
 ## Choose one tool's copies when names repeat
 
 Repeated names can be copies in different tools or one location discovered by
-several tools. A matching name does not prove identical content. Use
+several tools. Kitrove previews the same physical skill once when supported tools
+discover it through compatible search paths. Separate copies with the same name
+still need a source choice. Use
 `from codex`, `from claude`, `from pi` or `from opencode` to select
 one displayed tool's observations. For example, `from codex,-13,-20` excludes
 observations 13 and 20 from that source selection, using the original inventory
