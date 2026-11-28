@@ -49,6 +49,9 @@ Use `kitrove --help` to find a command. For usage, run the command with
 
 ## Start on your first computer
 
+Try the [five-minute starter pack](../examples/starter-pack/README.md) in a
+disposable setup before collecting your own skills.
+
 To browse tasks, run `kitrove` in a terminal. For initial setup, run this in a terminal:
 
 ```sh
