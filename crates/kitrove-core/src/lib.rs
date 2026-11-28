@@ -188,9 +188,9 @@ pub use instruction_update::{
 pub use limits::ScanBudget;
 pub use materialization::{
     ApplyDisposition, ApplyPlan, DestinationObservation, MaterializationError, RenderedSkill,
-    authorize_scripted_skill_apply, guard_asset_materialization, observe_skill_destination,
-    plan_skill_apply, plan_skill_removal, plan_skill_retention, render_portable_skill,
-    resolve_target_destination,
+    authorize_scripted_skill_apply, capture_skill_destination, guard_asset_materialization,
+    observe_skill_destination, plan_skill_apply, plan_skill_removal, plan_skill_retention,
+    render_portable_skill, resolve_target_destination,
 };
 pub use mcp_adoption::{
     McpAdoptionBlock, McpAdoptionBlockReason, McpAdoptionError, McpAdoptionOutcome,

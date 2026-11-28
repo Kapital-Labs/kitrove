@@ -262,6 +262,18 @@ pub(super) fn apply<R: PromptInput, W: Write>(
                 }
                 continue;
             }
+            Err(error)
+                if !preview_offered
+                    && super::application_readiness::destination_changed(error.code) =>
+            {
+                dialog.warning(
+                    "A tool copy was edited after Kitrove added it. This selection was stopped.",
+                )?;
+                dialog.hint(
+                    "Use compare with its item number to see what changed, or choose other items.",
+                )?;
+                continue;
+            }
             Err(error) if error.code == "apply.batch_storage_failed" => {
                 dialog.warning("Storage prevented this selection from being added.")?;
                 if super::storage::repair(dialog, root)? {
@@ -361,7 +373,7 @@ fn choose_items<R: PromptInput, W: Write>(
             end,
             shown.len()
         ))?;
-        let mut counts = [0usize; 7];
+        let mut counts = [0usize; 8];
         for check in &checks {
             use super::application_readiness::Readiness;
             counts[match check {
@@ -370,8 +382,13 @@ fn choose_items<R: PromptInput, W: Write>(
                 Readiness::NeedsReview(error) if error.code == "apply.skill_trust_required" => 2,
                 Readiness::NeedsReview(error) if error.code == "apply.destination_unmanaged" => 3,
                 Readiness::NeedsReview(error) if error.code == "apply.compatibility_blocked" => 4,
-                Readiness::NeedsReview(_) => 5,
-                Readiness::AfterSelection => 6,
+                Readiness::NeedsReview(error)
+                    if super::application_readiness::destination_changed(error.code) =>
+                {
+                    5
+                }
+                Readiness::NeedsReview(_) => 6,
+                Readiness::AfterSelection => 7,
             }] += 1;
         }
         let summary: Vec<_> = counts
@@ -382,6 +399,7 @@ fn choose_items<R: PromptInput, W: Write>(
                 "review scripts",
                 "compare existing copy",
                 "incompatible",
+                "tool copy changed",
                 "need attention",
                 "checked after selection",
             ])
@@ -399,17 +417,19 @@ fn choose_items<R: PromptInput, W: Write>(
             } else {
                 format!("{:?}", manifest.assets[id].kind)
             };
-            let action =
-                if let super::application_readiness::Readiness::NeedsReview(error) = readiness {
-                    let command = match error.code {
-                        "apply.skill_trust_required" => "review",
-                        "apply.destination_unmanaged" => "compare",
-                        _ => "why",
-                    };
-                    format!(" ({command} {})", index + 1)
-                } else {
-                    String::new()
+            let action = if let super::application_readiness::Readiness::NeedsReview(error) =
+                readiness
+            {
+                let command = match error.code {
+                    "apply.skill_trust_required" => "review",
+                    "apply.destination_unmanaged" => "compare",
+                    code if super::application_readiness::destination_changed(code) => "compare",
+                    _ => "why",
                 };
+                format!(" ({command} {})", index + 1)
+            } else {
+                String::new()
+            };
             dialog.say(&format!(
                 "  {}. {} [{}]{} · {}{action}",
                 index + 1,
@@ -423,7 +443,7 @@ fn choose_items<R: PromptInput, W: Write>(
                 readiness.label()
             ))?;
         }
-        let prompt = "Which saved items would you like to add?\nready        Preview skills ready to add or update\n1,4,7        Preview specific items\nhelp         All selection commands\nEnter        Skip adding items\nq            Quit";
+        let prompt = "Which saved items would you like to add?\nready        Preview skills ready to add or update\n1,4,7        Preview specific items\ncompare N    See what changed\nhelp         All selection commands\nEnter        Skip adding items\nq            Quit";
         let paging = match (start > 0, end < shown.len()) {
             (true, true) => "\nnext/back    Browse pages",
             (false, true) => "\nnext         Next page",
@@ -433,7 +453,7 @@ fn choose_items<R: PromptInput, W: Write>(
         let mut response = dialog.ask(&format!("{prompt}{paging}"))?;
         while matches!(response.as_str(), "help" | "?") {
             response = dialog.ask(
-                "Selection help\nready        Preview ready skills across matching pages\n             Already-current skills, packs and blocked items are left out.\n1,4,7        Preview items by their listed numbers\nall          Preview all matching items if every item passes its checks\nall,-3,-8    All matching items except 3 and 8\n/word        Filter names (/ clears the filter)\nnext/back    Browse pages without changing item numbers\nreview N     Review a skill's scripts\ncompare N    Compare a copy at the destination\nwhy N        Explain an item's status\nn            Skip\nq            Quit",
+                "Selection help\nready        Preview ready skills across matching pages\n             Already-current skills, packs and blocked items are left out.\n1,4,7        Preview items by their listed numbers\nall          Preview all matching items if every item passes its checks\nall,-3,-8    All matching items except 3 and 8\n/word        Filter names (/ clears the filter)\nnext/back    Browse pages without changing item numbers\nreview N     Review a skill's scripts\ncompare N    See which copy changed since placement\ndiff N       Show changed skill text (local terminal only)\nwhy N        Explain an item's status\nn            Skip\nq            Quit",
             )?;
         }
         match response.as_str() {
@@ -454,6 +474,7 @@ fn choose_items<R: PromptInput, W: Write>(
             value
                 if value.starts_with("review ")
                     || value.starts_with("compare ")
+                    || value.starts_with("diff ")
                     || value.starts_with("why ") =>
             {
                 let (action, number) = value.split_once(' ').expect("matched action prefix");
@@ -468,8 +489,15 @@ fn choose_items<R: PromptInput, W: Write>(
                     continue;
                 };
                 let (index, id) = shown[position];
-                if action == "compare" {
-                    super::application_readiness::compare(dialog, root, manifest, id, args)?;
+                if matches!(action, "compare" | "diff") {
+                    super::drift_review::compare(
+                        dialog,
+                        root,
+                        id,
+                        args,
+                        index + 1,
+                        action == "diff",
+                    )?;
                     continue;
                 }
                 let off_page_check;
@@ -502,6 +530,7 @@ fn choose_items<R: PromptInput, W: Write>(
                                 }
                                 "apply.skill_trust_required" => dialog.hint(&format!("Use review {} to inspect the exact stored bundle. Local script approval and file placement have separate confirmations.", index + 1))?,
                                 "apply.destination_unmanaged" => dialog.hint(&format!("Use compare {} to compare bundle contents. Keep the existing copy and leave this item out, or choose another destination. Kitrove does not take over existing copies.", index + 1))?,
+                                code if super::application_readiness::destination_changed(code) => dialog.hint(&format!("Use compare {} to see what changed before you decide what to keep.", index + 1))?,
                                 _ => dialog.hint("Resolve this destination check before retrying. Selecting the item still requires a fresh full plan and confirmation.")?,
                             }
                         }

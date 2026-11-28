@@ -17,15 +17,21 @@ offers **Choose a tool** after you collect skills.
    specific items or review a blocker**. Packs are listed first. Stable item
    numbers carry across pages. `why N` shows the item's description and details.
 
-   Each blocked skill offers a next action:
+   Use the action beside a skill to see what you can do next:
 
    - **Review scripts:** `review N` opens the exact local bundle review, then a
      separate placement preview. Selecting its number follows the same checks.
-   - **Compare existing copy:** `compare N` compares the complete rendered bundle
-     with the chosen destination, including supporting files and recorded modes.
-     It reports matching, different or unverified contents and changes no files.
-     Matching contents do not grant ownership. Keep an unmanaged copy and leave
-     the item out, or return to setup to choose another destination.
+   - **What changed?** `compare N` shows whether the saved skill, the tool copy,
+     or both changed since Kitrove last added it. It also identifies missing
+     copies and existing copies without a verified placement history. Kitrove
+     compares the whole bundle, including supporting files and modes. Type
+     `diff N` to show a short excerpt of changed skill text in your terminal
+     and count changes to supporting files.
+   - **Update a tool that has no local edit:** if the saved skill is ready to
+     add or update, select its number to preview the placement. When both sides
+     changed, review the two copies and choose what to keep before updating.
+     For a local edit you want to bring back into the collection, see
+     `kitrove adopt --help` for the exact-prior update command.
    - **Explain incompatibility:** `why N` shows the stored target fidelity and
      reasons. Choose another tool or leave the item out. Script approval cannot
      resolve a fidelity refusal. `why N` also explains other destination checks.

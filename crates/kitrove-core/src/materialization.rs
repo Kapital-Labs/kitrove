@@ -5,8 +5,9 @@ use std::path::{Component, Path};
 
 use kitrove_adapter_api::TargetPolicy;
 use kitrove_agent_skills::{
-    CaptureLimits, CapturedTree, FileMode, SkillSource, SkillSourceLayout, StoredSkillTree,
-    assess_portable_tree_risk, capture_skill_source, hash_skill_source, parse_skill_document,
+    CaptureLimits, CapturedSkillSource, CapturedTree, FileMode, SkillSource, SkillSourceLayout,
+    StoredSkillTree, assess_portable_tree_risk, capture_skill_source, hash_skill_source,
+    parse_skill_document,
 };
 use kitrove_model::{
     AssetId, AssetKind, ContentClass, ContentHash, DeploymentReceipt, EnvironmentManifest,
@@ -426,18 +427,39 @@ pub fn observe_skill_destination(
     destination: &Path,
     limits: CaptureLimits,
 ) -> DestinationObservation {
+    match capture_skill_destination(destination, limits) {
+        Ok(Some(captured)) => DestinationObservation::Present {
+            layout: captured.layout,
+            rendered_hash: captured.exact_source_hash,
+        },
+        Ok(None) => DestinationObservation::Absent,
+        Err(_) => DestinationObservation::Unsafe,
+    }
+}
+
+/// Captures the same verified destination used for hash comparisons, retaining its files
+/// for explicit local inspection.
+pub fn capture_skill_destination(
+    destination: &Path,
+    limits: CaptureLimits,
+) -> Result<Option<CapturedSkillSource>, MaterializationError> {
+    fn unsafe_destination() -> MaterializationError {
+        MaterializationError::new(
+            "materialization.destination_unsafe",
+            "the skill destination could not be inspected safely",
+        )
+    }
+
     if !destination_ancestors_are_safe(destination) {
-        return DestinationObservation::Unsafe;
+        return Err(unsafe_destination());
     }
     let metadata = match std::fs::symlink_metadata(destination) {
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
-            return DestinationObservation::Absent;
-        }
-        Err(_) => return DestinationObservation::Unsafe,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        Err(_) => return Err(unsafe_destination()),
         Ok(metadata) => metadata,
     };
     if metadata.file_type().is_symlink() || metadata_is_windows_reparse(&metadata) {
-        return DestinationObservation::Unsafe;
+        return Err(unsafe_destination());
     }
     let source = if metadata.is_dir() {
         SkillSource::Directory {
@@ -448,15 +470,11 @@ pub fn observe_skill_destination(
             path: destination.to_path_buf(),
         }
     } else {
-        return DestinationObservation::Unsafe;
+        return Err(unsafe_destination());
     };
-    match capture_skill_source(&source, limits) {
-        Ok(captured) => DestinationObservation::Present {
-            layout: captured.layout,
-            rendered_hash: captured.exact_source_hash,
-        },
-        Err(_) => DestinationObservation::Unsafe,
-    }
+    capture_skill_source(&source, limits)
+        .map(Some)
+        .map_err(|_| unsafe_destination())
 }
 
 pub(crate) fn destination_ancestors_are_safe(destination: &Path) -> bool {
