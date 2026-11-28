@@ -157,12 +157,13 @@ fn private_pipe() -> Result<(OwnedFd, OwnedFd), ProcessRefused> {
 mod tests {
     use super::*;
     use rustix::io::{FdFlags, fcntl_getfd};
+    use std::os::unix::net::UnixStream;
 
     #[test]
-    fn output_reads_preserve_streams_bounds_and_eof_after_buffered_bytes() {
+    fn output_reads_preserve_streams_and_eof_after_buffered_bytes() {
         let launch = crate::acquire_launch_guard(std::time::Duration::from_secs(5)).unwrap();
         let (parent, child) = create(&launch).unwrap();
-        let mut buffer = [0; 2048];
+        let mut buffer = [0; 2];
         for stream in [InspectionStream::Output, InspectionStream::Error] {
             assert!(parent.read_output_chunk(stream, &mut []).is_err());
             assert_eq!(
@@ -170,18 +171,17 @@ mod tests {
                 OutputProgress::Pending
             );
         }
-        assert_eq!(rustix::io::write(&child.output, &[7; 1025]).unwrap(), 1025);
+        assert_eq!(rustix::io::write(&child.output, &[7, 8]).unwrap(), 2);
         assert_eq!(rustix::io::write(&child.error, &[9]).unwrap(), 1);
         drop(child);
         assert_eq!(
             parent
-                .read_output_chunk(InspectionStream::Output, &mut buffer)
+                .read_output_chunk(InspectionStream::Output, &mut buffer[..1])
                 .unwrap(),
-            OutputProgress::Read(1024)
+            OutputProgress::Read(1)
         );
-        assert_eq!(&buffer[..1024], &[7; 1024]);
-        assert_eq!(&buffer[1024..], &[0; 1024]);
-        for (stream, expected) in [(InspectionStream::Output, 7), (InspectionStream::Error, 9)] {
+        assert_eq!(buffer, [7, 0]);
+        for (stream, expected) in [(InspectionStream::Output, 8), (InspectionStream::Error, 9)] {
             let mut byte = [0];
             assert_eq!(
                 parent.read_output_chunk(stream, &mut byte).unwrap(),
@@ -193,6 +193,36 @@ mod tests {
                 OutputProgress::Eof
             );
         }
+    }
+
+    #[test]
+    fn read_and_write_limit_each_call_to_one_chunk() {
+        let launch = crate::acquire_launch_guard(std::time::Duration::from_secs(5)).unwrap();
+        let (mut parent, _child) = create(&launch).unwrap();
+        // Darwin pipes can be smaller than a chunk. Use a socket pair to place
+        // more than a chunk within reach while keeping both endpoints nonblocking.
+        let (socket, peer) = UnixStream::pair().unwrap();
+        socket.set_nonblocking(true).unwrap();
+        peer.set_nonblocking(true).unwrap();
+        parent.input = Some(socket.try_clone().unwrap().into());
+        parent.output = socket.into();
+
+        let mut buffer = [0; 2048];
+        assert_eq!(rustix::io::write(&peer, &[7; 1025]).unwrap(), 1025);
+        assert_eq!(
+            parent
+                .read_output_chunk(InspectionStream::Output, &mut buffer)
+                .unwrap(),
+            OutputProgress::Read(1024)
+        );
+        assert_eq!(&buffer[..1024], &[7; 1024]);
+        assert_eq!(&buffer[1024..], &[0; 1024]);
+        assert_eq!(
+            parent.write_input_chunk(&[8; 2048]).unwrap(),
+            InputProgress::Written(1024)
+        );
+        assert_eq!(rustix::io::read(&peer, &mut buffer).unwrap(), 1024);
+        assert_eq!(&buffer[..1024], &[8; 1024]);
     }
 
     #[test]
@@ -215,18 +245,21 @@ mod tests {
     }
 
     #[test]
-    fn writes_are_chunked_and_closed_inputs_refuse_without_signal_changes() {
+    fn short_writes_report_progress_and_closed_inputs_refuse_without_signal_changes() {
         let launch = crate::acquire_launch_guard(std::time::Duration::from_secs(5)).unwrap();
         let (mut parent, child) = create(&launch).unwrap();
         require_ignored_sigpipe().unwrap();
         assert!(parent.write_input_chunk(b"").is_err());
-        assert_eq!(
-            parent.write_input_chunk(&[7; 2048]).unwrap(),
-            InputProgress::Written(1024)
-        );
+        let InputProgress::Written(written) = parent.write_input_chunk(&[7; 2048]).unwrap() else {
+            panic!("a fresh pipe must have room for some bytes");
+        };
+        assert!((1..=1024).contains(&written));
         let mut received = [0; 1024];
-        assert_eq!(rustix::io::read(&child.input, &mut received).unwrap(), 1024);
-        assert_eq!(received, [7; 1024]);
+        assert_eq!(
+            rustix::io::read(&child.input, &mut received).unwrap(),
+            written
+        );
+        assert_eq!(received[..written], [7; 1024][..written]);
         drop(child);
         assert!(parent.write_input_chunk(b"x").is_err());
         parent.close_input();
