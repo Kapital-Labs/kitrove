@@ -89,14 +89,13 @@ class SiteTests(unittest.TestCase):
         home = (ROOT / "index.html").read_text()
         visible = " ".join(" ".join(Page(ROOT / "index.html").text).split())
         self.assertIn("brew install --cask kapital-labs/tap/kitrove</code>", home)
-        self.assertIn("v0.1.0-rc.5.24", home)
+        self.assertIn("releases/tag/v0.1.0\"", home)
         self.assertNotIn("v0.1.0-rc.4.1", home)
         self.assertIn("Apple Silicon Macs only", home)
         for command in ("winget install", "choco install", "apt install", "dnf install"):
             self.assertNotIn(command, home)
-        self.assertIn("RC4.2 WinGet submission is not an RC5.24 install path", visible)
-        self.assertIn("No Chocolatey package is published", visible)
-        self.assertIn("RC4.2 signed APT or DNF repository", visible)
+        self.assertIn("WinGet submission is for RC4.2", visible)
+        self.assertIn("APT and DNF repositories carry the older RC4.2", visible)
         self.assertIn("docs/LINUX-INSTALL.md", home)
 
     def test_release_and_acceptance_boundaries(self):
@@ -104,35 +103,37 @@ class SiteTests(unittest.TestCase):
             page = ROOT / relative
             source = page.read_text()
             visible = " ".join(" ".join(Page(page).text).split())
-            self.assertIn("RC5.24", visible)
+            self.assertIn("0.1.0", visible)
             self.assertIn("RC4.2", visible)
-            self.assertIn("RC4.2 WinGet submission is not an RC5.24 install path", visible)
+            self.assertIn("WinGet submission is for RC4.2", visible)
             self.assertIn("#ubuntu--apt", source)
             self.assertIn("#fedora--dnf", source)
-            self.assertIn("fresh-install evaluation", visible)
-            self.assertIn("new isolated collection", visible)
-            self.assertIn("not a supported in-place upgrade", visible)
-            self.assertIn("Intel Macs are unsupported", visible)
-            self.assertIn("clean-Mac", visible)
-            self.assertIn("live agent-tool execution", visible)
-            self.assertIn("concurrent sync", visible)
+            self.assertIn("Apple Silicon", visible)
+            self.assertIn("Verify before running", visible)
+            self.assertIn("quarantine and Gatekeeper enabled", visible)
+            self.assertNotIn("fresh-install evaluation preview", visible)
             self.assertNotIn("winget install", source)
         docs = " ".join(" ".join(Page(ROOT / "docs/index.html").text).split())
         self.assertIn("authored packs", docs)
+        self.assertIn("RC5.24 and RC5.25 as eligible predecessors", docs)
+        self.assertIn("Binary rollback leaves collection data at its current state", docs)
+        self.assertIn("new isolated collection", docs)
+        self.assertIn("Keep legacy RC4.2 state separate", docs)
         self.assertIn("Cloud-provider sync is roadmap work", docs)
 
-    def test_exact_preview_links_and_verification_before_execution(self):
-        release = "https://github.com/Kapital-Labs/kitrove/releases/tag/v0.1.0-rc.5.24"
-        versioned = "https://github.com/Kapital-Labs/kitrove/blob/v0.1.0-rc.5.24/"
+    def test_exact_release_links_and_verification_before_execution(self):
+        release = "https://github.com/Kapital-Labs/kitrove/releases/tag/v0.1.0"
+        versioned = "https://github.com/Kapital-Labs/kitrove/blob/v0.1.0/"
         for relative in ("index.html", "docs/index.html"):
             page = Page(ROOT / relative)
             self.assertIn(release, page.refs)
+            self.assertNotIn(release + "-rc.5.24", page.refs)
             self.assertIn(versioned + "docs/INSTALLER.md", page.refs)
-            self.assertIn(versioned + "release/notes/v0.1.0-rc.5.24.md", page.refs)
+            self.assertIn(versioned + "release/notes/v0.1.0.md", page.refs)
             visible = " ".join(" ".join(page.text).split())
             self.assertIn("Verify before running", visible)
             self.assertIn("Homebrew", visible)
-            self.assertIn("do not install RC5.24", visible)
+            self.assertIn("APT and DNF repositories carry the older RC4.2", visible)
             self.assertNotIn("Intel Mac and Windows", visible)
             self.assertNotIn("curl |", visible)
             self.assertNotIn("iex", visible)
@@ -175,12 +176,6 @@ class SiteTests(unittest.TestCase):
         self.assertIn("Type y and press Enter to save it", docs)
         self.assertIn("Enter alone skips saving", docs)
         self.assertIn("individual", docs)
-
-    def test_current_preview_links_select_rc523(self):
-        for relative in ("index.html", "docs/index.html"):
-            page = Page(ROOT / relative)
-            self.assertIn("https://github.com/Kapital-Labs/kitrove/releases/tag/v0.1.0-rc.5.24", page.refs)
-            self.assertNotIn("https://github.com/Kapital-Labs/kitrove/releases/tag/v0.1.0-rc.5.6", page.refs)
 
     def test_scan_guide_explains_terminal_navigation_and_read_only_boundary(self):
         visible = " ".join(" ".join(Page(ROOT / "docs/index.html").text).split())
