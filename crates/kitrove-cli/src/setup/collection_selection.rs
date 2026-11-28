@@ -1,10 +1,59 @@
 //! Selection of existing observations only; never equivalence or mutation authority.
 use super::*;
-use kitrove_core::ScanEntry;
+use kitrove_adapter_api::RootTier;
+use kitrove_core::{ObservedCandidate, ScanEntry, ScanReport};
 use std::collections::BTreeMap;
 
 pub(super) const AMBIGUOUS: &str =
     "same name in multiple selected sources; review individually to choose or rename";
+
+pub(super) fn shared_source_aliases(
+    report: &ScanReport,
+    candidates: &[&ScanEntry],
+    selected: &[usize],
+) -> BTreeSet<usize> {
+    let accepted: BTreeMap<_, _> = report
+        .observations()
+        .iter()
+        .filter_map(|observation| match observation {
+            ObservedCandidate::Accepted(entry) => Some((entry.observation_id(), entry.as_ref())),
+            ObservedCandidate::Failed(_) => None,
+        })
+        .collect();
+    let mut native_by_name = BTreeMap::<_, Vec<_>>::new();
+    for &index in selected {
+        let entry = candidates[index];
+        if matches!(entry.root_tier, Some(RootTier::User | RootTier::Project))
+            && let Some(native) = entry
+                .observation_id
+                .as_ref()
+                .and_then(|id| accepted.get(id))
+        {
+            native_by_name.entry(name(entry)).or_default().push(*native);
+        }
+    }
+    selected
+        .iter()
+        .copied()
+        .filter(|&index| {
+            let entry = candidates[index];
+            if entry.root_tier != Some(RootTier::Compatibility) {
+                return false;
+            }
+            let alias = entry
+                .observation_id
+                .as_ref()
+                .and_then(|id| accepted.get(id));
+            alias
+                .zip(native_by_name.get(name(entry)))
+                .is_some_and(|(alias, natives)| {
+                    natives
+                        .iter()
+                        .any(|native| alias.shares_captured_source(native))
+                })
+        })
+        .collect()
+}
 
 // Only narrow this selection. Original indices (including exclusions) stay bound
 // to the displayed scan, and no harness is preferred or remembered.

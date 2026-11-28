@@ -117,7 +117,11 @@ details on request; an empty ready set grants no adoption authority or success.
 
 The setup-only numbered source choice after an empty duplicate preview narrows
 the current original inventory indices, never restoring exclusions or granting
-adoption. No tool wins by default or becomes canonical. A fresh complete preview
+adoption. Kitrove treats a selected compatibility observation as a second view
+of a selected native source only when their captured path, scope, layout, name
+and exact source hash agree. The native observation supplies the existing
+adoption plan. Separate source paths require a choice for a repeated name,
+even when their bytes match. A fresh complete preview
 and separate approval remain required; read-ahead barriers still prevent a
 trailing Enter from becoming consent. Occupied names are not evidence of matching
 content or prior adoption. See the November9 ADR-0047 amendment.
