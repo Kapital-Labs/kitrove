@@ -136,6 +136,10 @@
     {
       "version": "0.1.1",
       "rollback_compatible_predecessors": []
+    },
+    {
+      "version": "0.1.2",
+      "rollback_compatible_predecessors": []
     }
   ]
 }
