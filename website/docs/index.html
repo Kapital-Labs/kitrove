@@ -28,7 +28,7 @@
     </header>
     <div class="shell docs-layout">
       <nav class="docs-nav" aria-label="On this page">
-        <a href="#install">Install the preview</a
+        <a href="#install">Install Kitrove</a
         ><a href="#first-computer">Your first computer</a
         ><a href="#configure">Revisit setup</a
         ><a href="#second-computer">A second computer</a
@@ -37,7 +37,7 @@
         ><a href="#help">More documentation</a>
       </nav>
       <main id="main" class="docs-content">
-        <p class="eyebrow">Getting started · 0.1.0</p>
+        <p class="eyebrow">Getting started · 0.1.2</p>
         <h1>Your first collection.</h1>
         <p>
           Kitrove collects skills from your agent tools and helps you apply
@@ -46,7 +46,7 @@
         </p>
         <h2 id="install">Install Kitrove</h2>
         <p>
-          Kitrove 0.1.0 is available for Apple Silicon macOS, x86-64 Linux and
+          Kitrove 0.1.2 is available for Apple Silicon macOS, x86-64 Linux and
           x86-64 Windows. To try it with disposable skills first, use a new
           isolated collection and empty destinations.
         </p>
@@ -57,7 +57,7 @@
         <pre><code>brew install --cask kapital-labs/tap/kitrove
 kitrove --version</code></pre>
         <p>
-          The installed version should report <code>kitrove 0.1.0</code>.
+          The installed version should report <code>kitrove 0.1.2</code>.
           Homebrew checks the pinned archive checksum; you trust Homebrew and the
           <a href="https://github.com/Kapital-Labs/homebrew-tap"
             >reviewed tap</a
@@ -79,17 +79,17 @@ kitrove --version</code></pre>
         </p>
         <p>
           <a
-            href="https://github.com/Kapital-Labs/kitrove/releases/tag/v0.1.0"
-            >Download 0.1.0</a
+            href="https://github.com/Kapital-Labs/kitrove/releases/tag/v0.1.2"
+            >Download 0.1.2</a
           >
           and read its
           <a
-            href="https://github.com/Kapital-Labs/kitrove/blob/v0.1.0/release/notes/v0.1.0.md"
+            href="https://github.com/Kapital-Labs/kitrove/blob/v0.1.2/release/notes/v0.1.0.md"
             >versioned release notes</a
           >. Verify before running a manual download on macOS, Linux or Windows:
           follow the
           <a
-            href="https://github.com/Kapital-Labs/kitrove/blob/v0.1.0/docs/INSTALLER.md"
+            href="https://github.com/Kapital-Labs/kitrove/blob/v0.1.2/docs/INSTALLER.md"
             >versioned verification and staging guide</a
           >
           with an independently trusted or reviewed-source-built verifier. Match
@@ -218,6 +218,14 @@ kitrove --version</code></pre>
           or <strong>Copy selected items from another collection</strong>
           for a one-time import. <strong>Finish for now</strong> leaves setup.
         </p>
+        <h3 id="compare-skills">See what changed in a saved skill</h3>
+        <p>
+          Run <code>kitrove apply</code>, choose a tool, then open the item list.
+          Type <code>compare N</code> with the skill's number to see which copy
+          changed since Kitrove placed it. Type <code>diff N</code> for a short
+          text comparison. If you edited both copies, review them before you
+          choose what to keep.
+        </p>
         <p>
           Questions and the input marker are cyan in recognized interactive
           terminals. Results and no-write previews have separate labels and
@@ -340,13 +348,14 @@ kitrove scan --harness claude --scope user</code></pre>
           </li>
         </ul>
         <p>
-          See the <a href="https://github.com/Kapital-Labs/kitrove/releases/tag/v0.1.0">release notes</a>
+          See the <a href="https://github.com/Kapital-Labs/kitrove/releases/tag/v0.1.2">release notes</a>
           for verified workflows and platform limits. Cloud-provider sync is roadmap work.
         </p>
         <h2 id="existing-installations">Existing installations</h2>
         <p>
-          The guarded installer lists RC5.24 and RC5.25 as eligible predecessors.
-          Follow the <a href="https://github.com/Kapital-Labs/kitrove/blob/v0.1.0/docs/INSTALLER.md">versioned installer guide</a>
+          Use the 0.1.2 guarded installer for a fresh destination. If Homebrew
+          installed Kitrove, follow the Homebrew upgrade steps above.
+          Follow the <a href="https://github.com/Kapital-Labs/kitrove/blob/v0.1.2/docs/INSTALLER.md">versioned installer guide</a>
           for its exact preflight and recovery steps. Keep legacy RC4.2 state separate.
         </p>
         <p>
@@ -369,7 +378,7 @@ kitrove scan --harness claude --scope user</code></pre>
         <p>
           Get a read-only collection and storage report. For another collection,
           use <code>--environment</code>. The
-          <a href="https://github.com/Kapital-Labs/kitrove/blob/v0.1.0/docs/DOCTOR.md"
+          <a href="https://github.com/Kapital-Labs/kitrove/blob/v0.1.2/docs/DOCTOR.md"
             >diagnostic guide</a
           > explains the results. Doctor names the first failed retained-cleanup check
           directly in its normal report. For a retained identity mismatch on Unix, it also tells you whether the device ID, file ID or both differ. Doctor makes no changes or repairs.
@@ -379,7 +388,7 @@ kitrove scan --harness claude --scope user</code></pre>
           storage</strong>. If retained files qualify for preservation, review
           the preview and explicitly approve the move. Kitrove checks storage
           again afterward. See the
-          <a href="https://github.com/Kapital-Labs/kitrove/blob/v0.1.0/docs/QUARANTINE-RECOVERY.md"
+          <a href="https://github.com/Kapital-Labs/kitrove/blob/v0.1.2/docs/QUARANTINE-RECOVERY.md"
             >retained file recovery guide</a
           >. Start with a read-only preview.
         </p>
@@ -390,11 +399,11 @@ kitrove scan --harness claude --scope user</code></pre>
             >full setup guide</a
           >,
           <a
-            href="https://github.com/Kapital-Labs/kitrove/blob/v0.1.0/docs/INSTALLER.md"
+            href="https://github.com/Kapital-Labs/kitrove/blob/v0.1.2/docs/INSTALLER.md"
             >release verification instructions</a
           >, and
           <a
-            href="https://github.com/Kapital-Labs/kitrove/blob/v0.1.0/docs/RELEASE-ACCEPTANCE.md"
+            href="https://github.com/Kapital-Labs/kitrove/blob/v0.1.2/docs/RELEASE-ACCEPTANCE.md"
             >acceptance checklist</a
           >.
         </p>
