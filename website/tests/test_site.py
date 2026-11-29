@@ -89,7 +89,7 @@ class SiteTests(unittest.TestCase):
         home = (ROOT / "index.html").read_text()
         visible = " ".join(" ".join(Page(ROOT / "index.html").text).split())
         self.assertIn("brew install --cask kapital-labs/tap/kitrove</code>", home)
-        self.assertIn("releases/tag/v0.1.0\"", home)
+        self.assertIn("releases/tag/v0.1.2\"", home)
         self.assertNotIn("v0.1.0-rc.4.1", home)
         self.assertIn("Apple Silicon Macs only", home)
         for command in ("winget install", "choco install", "apt install", "dnf install"):
@@ -103,7 +103,7 @@ class SiteTests(unittest.TestCase):
             page = ROOT / relative
             source = page.read_text()
             visible = " ".join(" ".join(Page(page).text).split())
-            self.assertIn("0.1.0", visible)
+            self.assertIn("0.1.2", visible)
             self.assertIn("RC4.2", visible)
             self.assertIn("WinGet submission is for RC4.2", visible)
             self.assertIn("#ubuntu--apt", source)
@@ -115,15 +115,15 @@ class SiteTests(unittest.TestCase):
             self.assertNotIn("winget install", source)
         docs = " ".join(" ".join(Page(ROOT / "docs/index.html").text).split())
         self.assertIn("authored packs", docs)
-        self.assertIn("RC5.24 and RC5.25 as eligible predecessors", docs)
+        self.assertIn("Use the 0.1.2 guarded installer for a fresh destination", docs)
         self.assertIn("Binary rollback leaves collection data at its current state", docs)
         self.assertIn("new isolated collection", docs)
         self.assertIn("Keep legacy RC4.2 state separate", docs)
         self.assertIn("Cloud-provider sync is roadmap work", docs)
 
     def test_exact_release_links_and_verification_before_execution(self):
-        release = "https://github.com/Kapital-Labs/kitrove/releases/tag/v0.1.0"
-        versioned = "https://github.com/Kapital-Labs/kitrove/blob/v0.1.0/"
+        release = "https://github.com/Kapital-Labs/kitrove/releases/tag/v0.1.2"
+        versioned = "https://github.com/Kapital-Labs/kitrove/blob/v0.1.2/"
         for relative in ("index.html", "docs/index.html"):
             page = Page(ROOT / relative)
             self.assertIn(release, page.refs)
@@ -196,6 +196,12 @@ class SiteTests(unittest.TestCase):
             self.assertIn("separate", text)
         self.assertIn("exact complete bundle", guide)
         self.assertIn("does not run helpers", docs)
+
+    def test_docs_explain_the_skill_comparison(self):
+        docs = (ROOT / "docs/index.html").read_text()
+        self.assertIn("<code>compare N</code>", docs)
+        self.assertIn("<code>diff N</code>", docs)
+        self.assertIn("which copy", docs)
 
     def test_setup_docs_use_current_goal_labels_and_optional_prompt_color(self):
         guide = (ROOT.parent / "docs/GETTING-STARTED.md").read_text()
