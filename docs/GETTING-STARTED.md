@@ -3,7 +3,7 @@
 Kitrove collects skills from your agent tools and lets you apply compatible
 capabilities elsewhere. It does not install those tools or copy their accounts.
 
-## Install Kitrove 0.1.0
+## Install Kitrove 0.1.1
 
 For a fresh installation on an Apple Silicon Mac with
 [Homebrew](https://brew.sh/) already installed:
@@ -14,7 +14,7 @@ kitrove --version
 ```
 
 The package is named `kitrove`; the installed version still identifies itself as
-`0.1.0`. If you want to try Kitrove before using it with your everyday skills,
+`0.1.1`. If you want to try Kitrove before using it with your everyday skills,
 use an isolated collection, disposable skills and empty destinations.
 Homebrew checks the pinned archive checksum; you trust Homebrew and the reviewed
 [tap](https://github.com/Kapital-Labs/homebrew-tap) to select the package. It does
@@ -22,7 +22,7 @@ not initialize Kitrove, scan skills, or grant execution trust during installatio
 Leave quarantine and Gatekeeper enabled.
 
 For Linux x86-64 and Windows x86-64, use the exact
-[0.1.0 downloads](https://github.com/Kapital-Labs/kitrove/releases/tag/v0.1.0)
+[0.1.1 downloads](https://github.com/Kapital-Labs/kitrove/releases/tag/v0.1.1)
 and follow the [verification guide](INSTALLER.md) with an independently trusted
 or reviewed-source-built verifier **before execution**. A checksum alone is not
 provenance. macOS downloads require Apple Silicon.
@@ -286,8 +286,9 @@ is not recognized. Its second menu choice is “Choose skills to add to your AI
 tools”; sharing and one-time copying have their own choices. RC5.6 still has the
 older menu labels/numbers. Do not use RC5.7 menu numbers with that binary.
 
-The guarded installer lists RC5.24 and RC5.25 as eligible predecessors for
-0.1.0. See the [installer guide](INSTALLER.md) for exact preflight, rollback and
+Kitrove 0.1.1 supports fresh installation through the guarded installer. For
+an existing Homebrew installation, use the cask upgrade above. The previous
+0.1.0 installer lists RC5.24 and RC5.25 as eligible predecessors. See the [installer guide](INSTALLER.md) for exact preflight, rollback and
 platform requirements. Keep a separate backup of your collection and local state.
 Binary rollback leaves those files at their current state. Keep legacy collections
 separate, since RC4.2 cannot read authored-pack collections.
@@ -300,5 +301,5 @@ state, or use `--zap` to bypass a conflict. Never point `kitrove-installer` at a
 Homebrew-managed binary. Normal cask removal preserves Kitrove collections and
 local state; use the token that actually owns your installed binary.
 
-The older APT/DNF package channels carry RC4.2. Install 0.1.0 from the verified
+The older APT/DNF package channels carry RC4.2. Install 0.1.1 from the verified
 GitHub downloads. See the [Linux package guide](LINUX-INSTALL.md) for details.

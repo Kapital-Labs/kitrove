@@ -25,6 +25,7 @@ mod application_readiness;
 mod collection;
 mod collection_selection;
 mod collection_status;
+mod drift_review;
 mod initialization;
 mod inventory;
 mod menu_input;

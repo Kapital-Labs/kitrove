@@ -2,6 +2,14 @@
 
 Notable changes to Kitrove are recorded here.
 
+## 0.1.1
+
+- In `kitrove apply`, use `compare N` to see whether the saved skill, the tool
+  copy, or both changed since Kitrove last placed it. Type `diff N` to see a short
+  comparison of the skill text on your terminal.
+- If a tool copy changed, the picker points you to the comparison. Review both
+  versions before deciding which changes to keep.
+
 ## 0.1.0
 
 First regular release for Apple Silicon macOS, x86-64 Linux and Windows.
