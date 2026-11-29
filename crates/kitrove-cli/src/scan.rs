@@ -877,7 +877,7 @@ fn invalid_receipt_findings(
     }
 }
 
-fn invalid_scope_matches(
+pub(crate) fn invalid_scope_matches(
     scope: &ReceiptInvalidityScope,
     selected_harness: &HarnessId,
     selected_scope: HarnessScope,
@@ -951,6 +951,17 @@ pub(crate) fn resolve_required_state_root() -> Result<PathBuf, CliError> {
             "the machine-local Kitrove state path is invalid",
         )
     })
+}
+
+/// Reads the existing receipt index for advisory inspection, without a lock or a write.
+pub(crate) fn inspect_local_receipts() -> Option<ReceiptInspection> {
+    let state = resolve_required_state_root().ok()?.join(STATE_NAME);
+    let LoadedInput::Bytes { bytes, .. } =
+        load_optional_input(Some(&state), ScanLimits::default())?
+    else {
+        return None;
+    };
+    ReceiptIndex::inspect_json(bytes).ok()
 }
 
 pub(crate) fn resolve_materialization_anchor(

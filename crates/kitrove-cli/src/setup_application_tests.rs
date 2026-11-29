@@ -659,8 +659,10 @@ fn next_actions_compare_detects_supporting_file_difference() {
     let extra = destination.join("NOTES.md");
     std::fs::write(&extra, "Keep this user-owned supporting file.\n").unwrap();
     let state_before = std::fs::read(a.join("state/state.json")).unwrap();
-    let output = script(&a, "2\n4\n1\ns\ncompare 1\nn\n5\n", true, "");
+    let output = script(&a, "2\n4\n1\ns\ndiff 1\nn\n5\n", true, "");
     assert!(output.contains("Different bundle contents"), "{output}");
+    assert!(output.contains("Supporting files added, removed or changed: 1"));
+    assert!(!output.contains("Keep this user-owned supporting file."));
     assert!(!output.contains("Exact bundle contents match"));
     assert_eq!(
         std::fs::read_to_string(extra).unwrap(),
@@ -670,6 +672,162 @@ fn next_actions_compare_detects_supporting_file_difference() {
         std::fs::read(a.join("state/state.json")).unwrap(),
         state_before
     );
+}
+
+#[test]
+fn drift_review_reports_which_copy_changed_and_only_previews_safe_updates() {
+    const COMPARE: &str = "2\n4\n1\ns\ncompare 1\nn\n5\n";
+    const PI_EDIT: &str = "Saved revision from the reviewed Pi copy.";
+    const OPENCODE_EDIT: &str = "Independent OpenCode edit.";
+    let (_tmp, a) = prepared();
+    script(&a, "2\n4\n1\ns\n1\ny\n5\n", true, "");
+    let opencode = a.join("home/.config/opencode/skills/alpha/SKILL.md");
+    let pi = a.join("home/.pi/agent/skills/alpha/SKILL.md");
+    let original = std::fs::read_to_string(&opencode).unwrap();
+    let edited = |body| original.replace("Read the diff.", body);
+
+    // An unrelated collection change must not affect alpha's comparison.
+    super::tests::skill(&a, "beta", "Unrelated adoption");
+    script(&a, "1\nfrom claude\ny\nn\n5\n", true, "");
+    let current = script(&a, COMPARE, true, "");
+    assert!(current.contains("Neither copy changed"), "{current}");
+
+    // Apply to Pi on the current manifest so its receipt can authorize a reverse update.
+    script(&a, "2\n3\n1\ns\n1\ny\n5\n", true, "");
+    std::fs::write(&opencode, edited(OPENCODE_EDIT)).unwrap();
+    let local = script(&a, COMPARE, true, "");
+    assert!(local.contains("The tool copy changed. The saved skill is unchanged"));
+    assert!(local.contains("Tool copy changed (compare 1)"));
+    assert!(!local.contains(OPENCODE_EDIT));
+    assert!(!local.contains("Select 1 to preview placing"));
+
+    std::fs::write(&pi, edited(PI_EDIT)).unwrap();
+    super::tests::script_target(
+        &a,
+        "",
+        true,
+        "",
+        "setup::application_tests::collect_edited_pi_fixture",
+    );
+
+    let state_path = a.join("state/state.json");
+    let manifest_path = a.join("collection/kitrove.toml");
+    let state = std::fs::read(&state_path).unwrap();
+    let manifest = std::fs::read(&manifest_path).unwrap();
+    let local_before = std::fs::read(&opencode).unwrap();
+    let both = script(&a, COMPARE, true, "");
+    assert!(both.contains("Both the saved skill and the tool copy changed"));
+    assert!(both.contains("Review both versions"));
+    assert!(!both.contains("Select 1 to preview placing"));
+    assert!(!both.contains(PI_EDIT) && !both.contains(OPENCODE_EDIT));
+    let blocked = script(&a, "2\n4\n1\ns\n1\ncompare 1\nn\n5\n", true, "");
+    assert!(blocked.contains("A tool copy was edited after Kitrove added it"));
+    assert!(blocked.contains("Both the saved skill and the tool copy changed"));
+    assert!(!blocked.contains("Add the previewed items?"));
+    let diff = script(&a, "2\n4\n1\ns\ndiff 1\nn\n5\n", true, "");
+    assert!(diff.contains(&format!("- {OPENCODE_EDIT}")), "{diff}");
+    assert!(diff.contains(&format!("+ {PI_EDIT}")), "{diff}");
+    assert_eq!(std::fs::read(&opencode).unwrap(), local_before);
+    assert_eq!(std::fs::read(&state_path).unwrap(), state);
+    assert_eq!(std::fs::read(&manifest_path).unwrap(), manifest);
+
+    std::fs::write(&opencode, &original).unwrap();
+    let saved = script(&a, "2\n4\n1\ns\ncompare 1\n1\nn\n5\n", true, "");
+    assert!(saved.contains("The saved skill changed. The tool copy is unchanged"));
+    assert!(saved.contains("Select 1 to preview placing"), "{saved}");
+    assert!(saved.contains("Add the previewed items?"));
+    assert_eq!(std::fs::read_to_string(&opencode).unwrap(), original);
+    assert_eq!(std::fs::read(&state_path).unwrap(), state);
+
+    std::fs::remove_dir_all(opencode.parent().unwrap()).unwrap();
+    let missing = script(&a, COMPARE, true, "");
+    assert!(missing.contains("The previously placed tool copy is missing"));
+    assert!(!opencode.exists());
+}
+
+#[test]
+#[ignore = "isolated by script_target with a disposable HOME and collection"]
+fn collect_edited_pi_fixture() {
+    let root = PathBuf::from(std::env::var_os("KITROVE_TEST_COLLECTION").unwrap());
+    let id = AssetId::parse("alpha").unwrap();
+    let expected_prior = load_manifest(&root).unwrap().assets[&id]
+        .content_hash
+        .clone();
+    let mut reviewed = false;
+    let registry = crate::registry::tier_one_registry();
+    let result = run_adopt(
+        AdoptArgs {
+            approval: crate::args::ApprovalMode::Interactive,
+            observation_id: "alpha".to_owned(),
+            asset_id: None,
+            update_asset_id: Some(id),
+            expected_prior: Some(expected_prior),
+            binding: None,
+            harnesses: BTreeSet::from([HarnessId::Pi]),
+            scope: ScopeSelection::User,
+            project_root: None,
+            roots: Vec::new(),
+            environment: Some(root),
+            json: true,
+        },
+        &registry,
+        |_| {
+            reviewed = true;
+            true
+        },
+    )
+    .unwrap();
+    assert!(reviewed);
+    assert!(
+        result.output.contains("committed_with_receipt"),
+        "{}",
+        result.output
+    );
+}
+
+#[test]
+fn drift_review_blocks_ownership_inference_from_malformed_receipt() {
+    let (_tmp, a) = prepared();
+    script(&a, "2\n4\n1\ns\n1\ny\n5\n", true, "");
+    let path = a.join("state/state.json");
+    let mut state: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
+    let receipt = state["receipts"]
+        .as_object_mut()
+        .unwrap()
+        .values_mut()
+        .next()
+        .unwrap();
+    receipt["rendered_hash"] = serde_json::json!("invalid");
+    let corrupt = serde_json::to_vec(&state).unwrap();
+    std::fs::write(&path, &corrupt).unwrap();
+    let output = script(&a, "2\n4\n1\ns\ncompare 1\nn\n5\n", true, "");
+    assert!(
+        output.contains("could not verify the last placement"),
+        "{output}"
+    );
+    assert!(output.contains("Exact bundle contents match"));
+    assert!(!output.contains("Existing copy is unmanaged"));
+    assert!(!output.contains("Neither copy changed"));
+    assert!(!output.contains("Select 1 to preview placing"));
+    assert_eq!(std::fs::read(&path).unwrap(), corrupt);
+}
+
+#[test]
+fn drift_review_diff_will_not_show_text_from_an_unsafe_bundle() {
+    let (_tmp, a) = prepared();
+    let destination = a.join("home/.config/opencode/skills/alpha");
+    std::fs::create_dir_all(&destination).unwrap();
+    std::fs::write(
+        destination.join("SKILL.md"),
+        "---\nname: alpha\ndescription: Local example.\n---\nUnsafe bundle body canary.\n",
+    )
+    .unwrap();
+    std::fs::write(destination.join(".env"), "EXAMPLE=fixture-only").unwrap();
+    let output = script(&a, "2\n4\n1\ns\ndiff 1\nn\n5\n", true, "");
+    assert!(output.contains("Existing bundle contents could not be verified"));
+    assert!(!output.contains("Unsafe bundle body canary"));
+    assert!(!output.contains("fixture-only"));
 }
 
 #[test]

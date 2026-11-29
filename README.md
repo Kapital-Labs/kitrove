@@ -34,7 +34,7 @@ kitrove init
 ```
 
 The Homebrew cask installs Kitrove for Apple Silicon. Run `kitrove --version`
-to confirm you have `0.1.0`. Preview recommended skills, exclude entries by number,
+to confirm you have `0.1.2`. Preview recommended skills, exclude entries by number,
 and approve the displayed ready set once or review individually. Application
 remains separately confirmed. Existing-install conflicts are not overwritten.
 

@@ -183,10 +183,31 @@ class ReleaseBuildWorkflowTests(unittest.TestCase):
         self.assertNotIn('artifacts-plan-dist-manifest', self.workflow)
         self.assertNotIn('actions/download-artifact@', self.local)
         self.assertIn('matrix: ${{ fromJson(needs.plan.outputs.val).ci.github.artifacts_matrix }}', self.local)
-        for job, following in (('build-global-artifacts', 'host'), ('host', 'announce')):
-            section = self.workflow.split(f'  {job}:\n', 1)[1].split(
-                f'  {following}:\n', 1)[0]
-            self.assertIn('pattern: artifacts-*', section)
+        global_build = self.workflow.split('  build-global-artifacts:\n', 1)[1].split(
+            '  host:\n', 1)[0]
+        self.assertIn('pattern: artifacts-*', global_build)
+
+    def test_host_fetches_only_prepared_build_artifacts(self):
+        host = self.workflow.split('  host:\n', 1)[1].split('  announce:\n', 1)[0]
+        patterns = [line.strip().removeprefix('pattern: ') for line in host.splitlines()
+                    if line.strip().startswith('pattern: ')]
+        self.assertEqual(len(patterns), 2)
+        builds = {
+            'artifacts-build-global',
+            'artifacts-build-local-aarch64-apple-darwin',
+            'artifacts-build-local-x86_64-unknown-linux-gnu',
+            'artifacts-build-local-x86_64-pc-windows-msvc',
+        }
+        upload = host.split('name: "Upload dist-manifest.json"', 1)[1].split('path:', 1)[0]
+        host_manifest = next(line.strip().removeprefix('name: ') for line in upload.splitlines()
+                             if line.strip().startswith('name: '))
+        artifact_names = builds | {host_manifest, 'release-plan-dist-manifest', 'cargo-dist-cache'}
+        for pattern in patterns:
+            with self.subTest(pattern=pattern):
+                self.assertEqual(set(fnmatch.filter(artifact_names, pattern)), builds)
+        self.assertLess(host.index('Download GitHub Artifacts'), host.index('Reverify fetched release archives'))
+        self.assertLess(host.index('Reverify fetched release archives'), host.index('Create GitHub Release'))
+        self.assertIn('python3 scripts/verify_release_archives.py', host)
 
     @unittest.skipUnless(os.name == 'posix', 'executes the explicit Bash verification body')
     def test_later_apple_image_gate_receives_source_from_its_own_workflow_step(self):
