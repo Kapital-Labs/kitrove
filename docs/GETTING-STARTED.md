@@ -49,6 +49,9 @@ Use `kitrove --help` to find a command. For usage, run the command with
 
 ## Start on your first computer
 
+Try the [five-minute starter pack](../examples/starter-pack/README.md) in a
+disposable setup before collecting your own skills.
+
 To browse tasks, run `kitrove` in a terminal. For initial setup, run this in a terminal:
 
 ```sh
@@ -288,8 +291,10 @@ older menu labels/numbers. Do not use RC5.7 menu numbers with that binary.
 
 Kitrove 0.1.2 supports fresh installation through the guarded installer. For
 an existing Homebrew installation, use the cask upgrade above. The previous
-0.1.0 installer lists RC5.24 and RC5.25 as eligible predecessors. See the [installer guide](INSTALLER.md) for exact preflight, rollback and
-platform requirements. Keep a separate backup of your collection and local state.
+0.1.0 installer lists RC5.24 and RC5.25 as eligible predecessors. The 0.1.2
+guarded installer lists no eligible predecessors. See the [installer guide](INSTALLER.md)
+for preflight, rollback and platform requirements. Keep a separate backup of
+your collection and local state.
 Binary rollback leaves those files at their current state. Keep legacy collections
 separate, since RC4.2 cannot read authored-pack collections.
 
