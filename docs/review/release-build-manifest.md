@@ -33,3 +33,18 @@ remain required. Never retag the failed RC1 to deploy this change.
 The exact workflow digest was refreshed only after reviewing this handoff delta.
 Local validation also passed 54 xtask tests (one operator-only native test ignored),
 actionlint, formatting, governance, repository hygiene and diff whitespace checks.
+
+## Keep host evidence out of release downloads
+
+The [0.1.1 run](https://github.com/Kapital-Labs/kitrove/actions/runs/46207707057)
+completed all platform builds and the global build. The host job uploaded its
+own manifest for inspection, then tried to fetch it with the build artifacts.
+GitHub listed the new manifest but could not download it in that step. A
+subsequent read retrieved the same manifest. The job stopped before it created
+a release.
+
+Both host downloads now select `artifacts-build-*`. This includes the three
+platform outputs and the global output. The host job's manifest remains
+available as evidence under its original name. The host still verifies the
+downloaded archive set, reopens the staged archives, and uses the same
+protected release environment. The failed 0.1.1 tag remains in place.

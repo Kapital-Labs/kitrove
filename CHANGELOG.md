@@ -2,7 +2,7 @@
 
 Notable changes to Kitrove are recorded here.
 
-## 0.1.1
+## 0.1.2
 
 - In `kitrove apply`, use `compare N` to see whether the saved skill, the tool
   copy, or both changed since Kitrove last placed it. Type `diff N` to see a short
