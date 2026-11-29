@@ -129,7 +129,7 @@ class SiteTests(unittest.TestCase):
             self.assertIn(release, page.refs)
             self.assertNotIn(release + "-rc.5.24", page.refs)
             self.assertIn(versioned + "docs/INSTALLER.md", page.refs)
-            self.assertIn(versioned + "release/notes/v0.1.0.md", page.refs)
+            self.assertIn(versioned + "release/notes/v0.1.2.md", page.refs)
             visible = " ".join(" ".join(page.text).split())
             self.assertIn("Verify before running", visible)
             self.assertIn("Homebrew", visible)

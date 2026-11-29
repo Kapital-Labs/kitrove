@@ -45,6 +45,9 @@ for Linux and Windows. macOS downloads require Apple Silicon. Homebrew and
 the reviewed tap are your package trust authority. Keep using Homebrew for the
 executable it installed.
 
+Try the [five-minute starter pack](examples/starter-pack/README.md) with two
+example skills and a disposable OpenCode folder.
+
 ## Build from source
 
 You need Rust 1.89 or newer. Build from a source revision you have reviewed:

@@ -7,17 +7,22 @@ examples under the [Kitrove license](../../LICENSE.md).
 
 ## 1. Set up the demo
 
-[Install and verify Kitrove](../../docs/GETTING-STARTED.md) for your platform.
-Then open a terminal in the root of this repository. These commands use a POSIX
-shell on macOS or Linux.
+[Install and verify Kitrove 0.1.2](../../docs/GETTING-STARTED.md#install-kitrove-012).
+Use a POSIX shell on macOS or Linux. If you already have the Kitrove repository,
+open its root directory. Otherwise, get the example files with Git:
 
 ```sh
-demo_kitrove() {
-  [ -n "${demo:-}" ] && [ -d "$demo/home" ] &&
-  env HOME="$demo/home" KITROVE_STATE_HOME="$demo/state" \
+git clone https://github.com/Kapital-Labs/kitrove.git
+cd kitrove
+```
+
+```sh
+demo_kitrove() (
+  [ -n "${demo:-}" ] && [ -d "$demo/home" ] && cd "$demo" &&
+  env -i PATH="$PATH" HOME="$demo/home" KITROVE_STATE_HOME="$demo/state" \
     XDG_CONFIG_HOME="$demo/home/.config" XDG_DATA_HOME="$demo/home/.local/share" \
     kitrove "$@"
-}
+)
 demo=$(mktemp -d "$HOME/.kitrove-starter.XXXXXX") &&
 mkdir "$demo/home" "$demo/source" &&
 cp -R examples/starter-pack/skills/. "$demo/source/" &&
@@ -55,10 +60,16 @@ one name to select when adding both skills to a tool.
 ```sh
 demo_kitrove apply --pack starter-review --target opencode --scope user \
   --environment "$demo/collection"
-ls "$demo/home/.config/opencode/skills"
 ```
 
-Review the two destinations under `$demo/home`, then type `yes` and press
-Enter. The directory listing should show `starter-change-summary` and `starter-review-checklist`.
-This verifies file placement. You can do the walkthrough without installing
-or starting OpenCode. Keep the demo directory if you want to inspect it later.
+Review the two destinations under `$demo/home`, then type `yes` and press Enter.
+Check where Kitrove placed the files:
+
+```sh
+ls "$demo/home/.config/opencode/skills"
+demo_kitrove status --environment "$demo/collection"
+```
+
+Look for `starter-change-summary`, `starter-review-checklist`, and
+`portable status: clean`. You can do the walkthrough without installing or
+starting OpenCode. Keep the demo directory if you want to inspect it later.
