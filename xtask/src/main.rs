@@ -11,7 +11,7 @@ mod release_archive;
 mod release_staging;
 
 const REVIEWED_CARGO_LOCK_BLAKE3: &str =
-    "24123dede6c69678e57987345162a50d21b9bf6a4d24c9ef9654e3bafcfe06bb";
+    "d5b6b2e51bc5014a6d545f61dee773c324401606a521e645c178292bdcafa0ea";
 const REVIEWED_SIGSTORE_REKOR_TREE_BLAKE3: &str =
     "898ca8f9c61bd79c3ef16bcc22650249eb4f32872540d281660f07b1c828c355";
 const REVIEWED_SIGSTORE_TSA_TREE_BLAKE3: &str =
