@@ -44,7 +44,9 @@ offers **Choose a tool** after you collect skills.
    already-current skills, and still needs your placement approval. Choose a
    pack by number to preview it as a whole.
    The destination check covers the folder Kitrove would write to. Your tool
-   may also discover copies elsewhere.
+   may also discover copies elsewhere. When Pi is the only target, ready
+   selection skips new Pi copies whose names were observed in matching-scope
+   shared folders. Choose a skill by number to preview a separate Pi copy.
    Use `next` and `back` to browse, `/word` to filter names or `/` to clear
    the filter. `all,-3,-8` selects matching items except numbers 3 and 8.
    Numbers stay the same across filters and pages.
@@ -52,8 +54,10 @@ offers **Choose a tool** after you collect skills.
    current (managed)**, **Restore managed copy**, and **Update managed copy**
    are distinct actions. Bracket keys browse preview pages; `d` shows full plan
    details. Approval covers the whole selected batch, not only the visible page.
-5. Type `y` and press Enter to approve that exact plan. Enter alone skips tool changes. A changed
-   destination or collection after approval still refuses a stale plan. An
+5. Back is selected initially. Highlight **Add** with `y` or the arrow keys,
+   then press Enter to approve that exact plan. A line-based terminal accepts
+   `y` then Enter. A changed destination or collection after approval still
+   refuses a stale plan. An
    unmanaged conflict is refused by the core planner; existing files are not overwritten.
    Completed collection steps remain if apply fails. Readiness is advisory: an
    interrupted earlier apply may need recovery before a new plan. Select the

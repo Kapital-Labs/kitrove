@@ -46,10 +46,15 @@ pub(super) fn select_with_suggestion<R: PromptInput, W: Write>(
             dialog.say("Inspect with kitrove status --environment PATH. Keep existing collections and local state; do not delete them to restart setup.")?;
             return Err(error);
         }
-        return if dialog.confirm("Continue setup with this existing collection? Nothing will be re-created; apply and sync still need separate approvals.")? {
-            Ok(Some((root, true)))
-        } else {
-            Ok(None)
+        return match super::navigation::choose(
+            dialog,
+            "Continue setup with this existing collection?",
+            &[(b'y', "Continue"), (b'n', "Skip"), (b'q', "Quit")],
+            1,
+        )? {
+            b'y' => Ok(Some((root, true))),
+            b'q' => Err(cancelled()),
+            _ => Ok(None),
         };
     }
     let machine = dialog.ask("Name this computer (for example mac-mini):")?;

@@ -8,7 +8,10 @@ use super::{
 };
 use crate::args::{CliError, ScanArgs};
 use crate::scan::{report_needs_attention, resolve_required_environment_root, scan_report};
-use crate::scan_display::{diagnostics, folder_issue, selectable, write_entry, write_folder_issue};
+use crate::scan_display::{
+    diagnostics, folder_issue, folder_issue_summary, optional_folder_issue, selectable,
+    write_entry, write_folder_issue,
+};
 
 const PAGE_SIZE: usize = 12;
 
@@ -111,6 +114,18 @@ fn browse(
         }
     }
     let can_collect = !available.is_empty();
+    let optional_only = issues.iter().all(|entry| optional_folder_issue(entry));
+    let issue_heading = if optional_only {
+        "Skipped folders"
+    } else {
+        "Scan issues"
+    };
+    let issue_action = if optional_only {
+        "View skipped folders"
+    } else {
+        "View scan issues"
+    };
+    let collect_action = (b'a', "Add skills to collection".to_owned());
     let groups = [
         (b'1', "Ready to preview", available),
         (b'2', "Skills needing review", review),
@@ -121,12 +136,16 @@ fn browse(
     let noun = if count == 1 { "skill" } else { "skills" };
     dialog.say(&format!("{count} {noun} listed"))?;
     if !issues.is_empty() {
-        dialog.warning(&format!(
-            "{} folder scan issues. The inventory is incomplete.",
-            issues.len()
-        ))?;
+        let summary = folder_issue_summary(issues.len(), optional_only);
+        if optional_only {
+            dialog.hint(&summary)?;
+        } else {
+            dialog.warning(&summary)?;
+        }
         if count == 0 {
-            dialog.hint("No skills could be listed. View scan issues for the next step.")?;
+            dialog.hint(&format!(
+                "No skills were listed. {issue_action} for details."
+            ))?;
         }
     }
     dialog.hint("Browsing makes no changes. Adding skills requires a preview and confirmation.")?;
@@ -137,11 +156,11 @@ fn browse(
             choices.push((*key, format!("{label} ({})", entries.len())));
         }
     }
-    if !issues.is_empty() {
-        choices.push((b'i', format!("View scan issues ({})", issues.len())));
-    }
     if can_collect {
-        choices.push((b'a', "Add skills to collection".to_owned()));
+        choices.push(collect_action.clone());
+    }
+    if !issues.is_empty() {
+        choices.push((b'i', format!("{issue_action} ({})", issues.len())));
     }
     choices.extend([
         (b'r', "Scan again".to_owned()),
@@ -159,7 +178,7 @@ fn browse(
             b'a' => return Ok(Action::Collect),
             b'r' => return Ok(Action::Retry),
             b'i' => {
-                dialog.heading("Scan issues")?;
+                dialog.heading(issue_heading)?;
                 for entry in &issues {
                     let mut text = String::new();
                     write_folder_issue(&mut text, entry);
@@ -167,16 +186,13 @@ fn browse(
                 }
                 dialog.hint("Keep any --root or --project-root options when checking details.")?;
                 dialog.hint("For another location, use --root TOOL:SCOPE:/absolute/path/to/skills. Kitrove will not change permissions or follow links.")?;
-                match navigation::choose(
-                    dialog,
-                    "After checking the folder",
-                    &[
-                        (b'b', "Back".to_owned()),
-                        (b'r', "Scan again".to_owned()),
-                        (b'q', "Quit".to_owned()),
-                    ],
-                    0,
-                )? {
+                let mut next = vec![(b'b', "Back".to_owned())];
+                if can_collect {
+                    next.push(collect_action.clone());
+                }
+                next.extend([(b'r', "Scan again".to_owned()), (b'q', "Quit".to_owned())]);
+                match navigation::choose(dialog, "After checking the folder", &next, 0)? {
+                    b'a' => return Ok(Action::Collect),
                     b'r' => return Ok(Action::Retry),
                     b'q' => return Ok(Action::Finish),
                     _ => {}

@@ -3,7 +3,7 @@ use super::*;
 use kitrove_model::{AssetKind, EnvironmentManifest};
 
 pub(super) enum Readiness {
-    Ready,
+    Ready { new_destination: bool },
     Current,
     NeedsReview(CliError),
     AfterSelection,
@@ -12,7 +12,7 @@ pub(super) enum Readiness {
 impl Readiness {
     pub(super) fn label(&self) -> &'static str {
         match self {
-            Self::Ready => "Ready to add / update",
+            Self::Ready { .. } => "Ready to add / update",
             Self::Current => "Already current (managed)",
             Self::NeedsReview(error) if error.code == "apply.compatibility_blocked" => {
                 "Not compatible with the selected tools"
@@ -58,15 +58,11 @@ pub(super) fn inspect(
     };
     match crate::materialize::run_plan(one) {
         Err(error) => Readiness::NeedsReview(error),
-        Ok(plan) => match classify(&plan.output) {
-            Ok(true) => Readiness::Ready,
-            Ok(false) => Readiness::Current,
-            Err(error) => Readiness::NeedsReview(error),
-        },
+        Ok(plan) => classify(&plan.output).unwrap_or_else(Readiness::NeedsReview),
     }
 }
 
-fn classify(encoded: &str) -> Result<bool, CliError> {
+fn classify(encoded: &str) -> Result<Readiness, CliError> {
     let value: serde_json::Value = serde_json::from_str(encoded).map_err(|_| io_error())?;
     let items = value
         .get("items")
@@ -75,10 +71,12 @@ fn classify(encoded: &str) -> Result<bool, CliError> {
     if items.is_empty() {
         return Err(io_error());
     }
-    let mut changes = false;
+    let mut install = false;
+    let mut change = false;
     for item in items {
         match item["disposition"].as_str() {
-            Some("install" | "restore" | "managed_update") => changes = true,
+            Some("install") => install = true,
+            Some("restore" | "managed_update") => change = true,
             Some("no_op") => {}
             _ => {
                 return Err(CliError::new(
@@ -88,7 +86,13 @@ fn classify(encoded: &str) -> Result<bool, CliError> {
             }
         }
     }
-    Ok(changes)
+    if install || change {
+        Ok(Readiness::Ready {
+            new_destination: install && !change,
+        })
+    } else {
+        Ok(Readiness::Current)
+    }
 }
 
 pub(super) fn destination_changed(code: &str) -> bool {

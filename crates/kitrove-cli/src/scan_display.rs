@@ -76,6 +76,16 @@ pub(crate) fn folder_issue(entry: &ScanEntry) -> bool {
         })
 }
 
+pub(crate) fn optional_folder_issue(entry: &ScanEntry) -> bool {
+    matches!(entry.root_tier, Some(RootTier::Admin | RootTier::System))
+}
+
+pub(crate) fn folder_issue_summary(count: usize, optional_only: bool) -> String {
+    let kind = if optional_only { "optional " } else { "" };
+    let noun = if count == 1 { "folder" } else { "folders" };
+    format!("{count} {kind}skills {noun} could not be scanned.")
+}
+
 pub(crate) fn write_folder_issue(out: &mut String, entry: &ScanEntry) {
     let scope = match entry.scope {
         kitrove_model::HarnessScope::User => "user",
@@ -118,7 +128,7 @@ pub(crate) fn write_folder_issue(out: &mut String, entry: &ScanEntry) {
     }
     out.push_str("    Kitrove could not safely read this skills folder.\n");
     out.push_str("    It may be unreadable or reached through a linked folder.\n");
-    if matches!(entry.root_tier, Some(RootTier::Admin | RootTier::System)) {
+    if optional_folder_issue(entry) {
         out.push_str(
             "    You can leave this optional folder alone and use other readable skills.\n",
         );
@@ -153,11 +163,19 @@ pub(crate) fn render(report: &ScanReport) -> String {
         .filter(|entry| folder_issue(entry))
         .collect();
     if !issues.is_empty() {
-        writeln!(out, "\nScan issues ({})", issues.len()).expect("string write");
+        let optional_only = issues.iter().all(|entry| optional_folder_issue(entry));
+        let heading = if optional_only {
+            "Skipped folders"
+        } else {
+            "Scan issues"
+        };
+        writeln!(out, "\n{heading} ({})", issues.len()).expect("string write");
+        writeln!(out, "{}", folder_issue_summary(issues.len(), optional_only))
+            .expect("string write");
         for entry in issues {
             write_folder_issue(&mut out, entry);
         }
-        out.push_str("The inventory is incomplete. Keep any --root or --project-root options when checking details.\n");
+        out.push_str("Keep any --root or --project-root options when checking details.\n");
     }
     out.push_str(&diagnostics(report));
     out.push_str("\nNo files changed. Use scan --verbose or scan --json for full diagnostics.\nNext: kitrove init (new collection), or kitrove configure (existing collection).\nYou can also adopt a unique skill name: kitrove adopt NAME --harness TOOL\n");

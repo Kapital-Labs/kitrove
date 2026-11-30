@@ -191,7 +191,8 @@ def adoption_decision(key, adopt, source_answer=b"from pi\n"):
             session.until(b"? Choose skills")
             session.restored()
             session.send(source_answer)
-            session.prompt(b"Adoption preview")
+            heading = b"Quick collection" if source_answer.startswith(b"c\n") else b"Adoption preview"
+            session.prompt(heading)
             session.restored()
             session.output = b""
             session.send(key)
@@ -471,6 +472,10 @@ def scan_collect_menu(adopt, context="user", fresh=False, stale=False, cancel=Fa
         source.parent.mkdir(parents=True)
         original = b"---\nname: scan-skill\ndescription: Scan collection fixture.\n---\nKeep source bytes.\n"
         source.write_bytes(original)
+        if context == "explicit":
+            native = root / "home/.claude/skills"
+            native.parent.mkdir(parents=True)
+            native.symlink_to(supplied, target_is_directory=True)
         unrelated = root / "home/.agents/skills/other-tool/SKILL.md"
         unrelated.parent.mkdir(parents=True)
         unrelated.write_text("---\nname: other-tool\ndescription: Excluded harness.\n---\nNot selected.\n")
@@ -493,6 +498,13 @@ def scan_collect_menu(adopt, context="user", fresh=False, stale=False, cancel=Fa
                 session.prompt(b"Browse skills")
                 assert b"[a] Add skills to collection" in session.output, "scan must offer a direct collection handoff"
                 session.menu_ready()
+            if context == "explicit":
+                assert b"1 skills folder could not be scanned." in session.output
+                session.output = b""
+                session.send(b"i")
+                session.prompt(b"After checking the folder")
+                session.menu_ready()
+                assert b"[a] Add skills to collection" in session.output
             session.output = b""
             session.send(b"a\nyes\n" if cancel else b"a\r")
             session.prompt(b"Where should your portable collection live?")
@@ -511,7 +523,9 @@ def scan_collect_menu(adopt, context="user", fresh=False, stale=False, cancel=Fa
             else:
                 session.send(b"\n")
                 session.prompt(b"Continue setup with this existing collection?")
-                session.send(b"y\n")
+                session.menu_ready()
+                assert b"[y] Continue" in session.output and b"> [n] Skip" in session.output
+                session.send(b"y")
             session.prompt(b"Choose skills to collect")
             assert b"other-tool" not in session.output, "handoff widened the harness filter"
             assert b"1 available to preview" in session.output, session.output
@@ -598,7 +612,8 @@ def tool_first_application(tool, *, project=False, approve=True, stale=False, ch
                 assert not (root / "home/.config/opencode/skills/alpha").exists()
                 return
             session.prompt(b"Add the previewed items?")
-            session.restored()
+            session.menu_ready()
+            assert b"> [n] Back" in session.output
             assert b"Absolute trusted" not in session.output
             destination = {
                 1: ".claude/skills", 2: ".agents/skills",
@@ -610,7 +625,13 @@ def tool_first_application(tool, *, project=False, approve=True, stale=False, ch
                 target.parent.mkdir(parents=True)
                 target.write_bytes(b"Unmanaged content created after the preview.\n")
             session.output = b""
-            session.send(b"y\r" if approve else b"\r")
+            if approve:
+                session.send(b"y\r")
+                session.until(b"> [y] Add to all")
+                session.menu_ready()
+                session.send(b"\r")
+            else:
+                session.send(b"\r")
             if stale:
                 session.until(b"Previously confirmed steps are retained")
                 session.finish(1)
@@ -667,6 +688,7 @@ for key in (b"\r", b"n\r", b"s\r", b"d\r", b"r\r"):
     adoption_decision(key, False)
 print("PASS: Enter alone and other read-only choices leave the collection intact")
 adoption_decision(b"n\r", False, source_answer=b"from pi\n\ny\n")
+adoption_decision(b"\r", False, source_answer=b"c\ny\n")
 print("PASS: queued input cannot confirm a not-yet-displayed preview")
 for key, adopt in ((b"1\r", False), (b"1\r", True), (b"1\r\ny\r", False)):
     duplicate_source_decision(key, adopt)
@@ -712,7 +734,10 @@ def bare_apply_pack(approve):
             assert b"1. z-review [Pack" in session.output
             assert b"2. alpha [Skill]" in session.output
             session.send(b"1\n")
-            answer(b"Add the previewed items?", b"y\r" if approve else b"\r")
+            answer(b"Add the previewed items?", b"y" if approve else b"\r", True)
+            if approve:
+                session.until(b"> [y] Add to all")
+                session.send(b"\r")
             session.finish(0)
             target = root / "home/.config/opencode/skills/alpha/SKILL.md"
             assert target.exists() == approve

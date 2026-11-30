@@ -75,11 +75,13 @@ fn quick_adoption_defaults_preview_then_one_y_commits_only_included_items() {
 
 #[test]
 fn quick_preview_skip_enter_eof_and_quit_never_authorize_bulk_writes() {
-    for (index, decision, error) in [
-        (0, "n\n5\n", ""),
-        (1, "", "setup.cancelled"),
-        (2, "q\n", "setup.cancelled"),
-        (3, "\n5\n", ""),
+    for (index, choice, decision, error) in [
+        (0, "\n", "n\n5\n", ""),
+        (1, "\n", "", "setup.cancelled"),
+        (2, "\n", "q\n", "setup.cancelled"),
+        (3, "\n", "\n5\n", ""),
+        (4, "c\n", "\n5\n", ""),
+        (5, "c\n", "", "setup.cancelled"),
     ] {
         let tmp = kitrove_testkit::trusted_tempdir(".setup-no-bulk-consent-");
         let root = std::fs::canonicalize(tmp.path()).unwrap();
@@ -88,15 +90,52 @@ fn quick_preview_skip_enter_eof_and_quit_never_authorize_bulk_writes() {
         let output = script(
             &a,
             &format!(
-                "1\n{}\na\nyes\n\n{decision}",
+                "1\n{}\na\nyes\n{choice}{decision}",
                 a.join("collection").display()
             ),
             false,
             error,
         );
         assert!(manifest(&a).assets.is_empty());
-        assert!(output.contains("Adoption preview"));
+        let heading = if choice == "c\n" {
+            "Quick collection"
+        } else {
+            "Adoption preview"
+        };
+        assert!(output.contains(heading));
     }
+}
+
+#[test]
+fn quick_collection_can_show_details_and_saves_only_the_ready_set() {
+    let tmp = kitrove_testkit::trusted_tempdir(".setup-quick-summary-");
+    let root = std::fs::canonicalize(tmp.path()).unwrap();
+    let a = machine(&root, "a");
+    unique_skill(&a, "alpha");
+    unique_skill(&a, "shared");
+    skill(&a, "shared", "A separate Claude copy.");
+    let output = script(
+        &a,
+        &format!(
+            "1\n{}\na\nyes\nc\nd\ny\nn\n5\n",
+            a.join("collection").display()
+        ),
+        false,
+        "",
+    );
+    let (summary, details) = output.split_once("? Collect these skills?").unwrap();
+    assert!(summary.contains("Quick collection"));
+    assert!(summary.contains("1 skill ready to save · 2 selected copies will be skipped"));
+    assert!(!summary.contains("Ready: alpha") && !summary.contains("Omitted:"));
+    assert!(details.contains("Omitted:") && details.contains("alpha"));
+    assert_eq!(
+        manifest(&a)
+            .assets
+            .keys()
+            .map(AssetId::as_str)
+            .collect::<Vec<_>>(),
+        ["alpha"]
+    );
 }
 
 #[test]
@@ -158,7 +197,7 @@ fn collection_questions_and_actions_are_separate_readable_prompt_lines() {
     assert!(output.contains("\n  Enter         Preview eligible skills\n"));
     assert!(output.contains("\n  from TOOL     Use only that tool's copies\n"));
     assert!(output.contains("? Collect these skills?\n"));
-    assert!(output.contains("\n  y             Save the previewed skills\n"));
+    assert!(output.contains("\n  y + Enter     Save the ready skills\n"));
     assert!(!output.contains("Enter does not approve bulk writes"));
     assert!(manifest(&a).assets.is_empty());
 }
@@ -310,7 +349,7 @@ fn bulk_preview_retains_partial_reasons_and_omits_unsupported_executable_content
     .unwrap();
     let output = script(&a, "1\nall\nd\ny\nn\n5\n", true, "");
     assert!(output.contains("No skills ready to collect"));
-    assert!(!output.contains("Save the previewed skills"));
+    assert!(!output.contains("Save the ready skills"));
     assert!(
         output.contains("contains unsupported executable content or native lifecycle directives")
     );
@@ -428,7 +467,7 @@ impl Write for RaceWriter {
         let trigger = if self.mode == "after-first" {
             "Adopted alpha."
         } else {
-            "Save the previewed skills"
+            "Save the ready skills"
         };
         if !self.mutated && text.contains(trigger) {
             if self.mode == "journal" {
