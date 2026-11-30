@@ -1,5 +1,7 @@
 # Kitrove
 
+[Kitrove website](https://kitrove.dev/) · [Setup docs](https://kitrove.dev/docs/) · [Guides](https://kitrove.dev/guides/)
+
 Use Kitrove to move agent capabilities between Claude Code, Codex, Pi, and OpenCode,
 and to sync them across your computers. The CLI reads your existing setup and
 preserves native files when adapting capabilities for supported destinations.

@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Compare Saved Agent Skills With Tool Copies | Kitrove</title>
+    <meta name="description" content="Use Kitrove compare and diff to see if a saved skill, a Claude Code, Codex, Pi or OpenCode copy, or both changed since placement." />
+    <link rel="canonical" href="https://kitrove.dev/guides/compare-skill-copies/" />
+    <meta property="og:title" content="Compare Saved Agent Skills With Tool Copies" />
+    <meta property="og:description" content="Use Kitrove compare and diff to see if a saved skill, a Claude Code, Codex, Pi or OpenCode copy, or both changed since placement." />
+    <meta property="og:type" content="article" />
+    <meta property="og:url" content="https://kitrove.dev/guides/compare-skill-copies/" />
+    <link rel="icon" href="../../mark.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="../../styles.css" />
+  </head>
+  <body>
+    <a class="skip" href="#main">Skip to content</a>
+    <header class="shell header">
+      <a class="brand" href="../../"><img src="../../mark.svg" width="32" height="32" alt="" />kitrove</a>
+      <nav aria-label="Main navigation">
+        <a href="../../#how">How it works</a>
+        <a href="../../docs/">Docs</a>
+        <a href="../">Guides</a>
+        <a href="https://github.com/Kapital-Labs/kitrove">GitHub ↗</a>
+      </nav>
+      <a class="button small" href="../../#install">Get Kitrove ↓</a>
+    </header>
+    <main id="main" class="shell docs-content guide">
+      <a class="guide-back" href="../">← All guides</a>
+      <article><h1>Compare saved skills with tool copies</h1>
+        <p class="lede">In <code>kitrove apply</code>, type <code>compare N</code> to see which copy of a saved skill changed since Kitrove placed it. Type <code>diff N</code> for a short text comparison. Replace <code>N</code> with the skill’s number in the list.</p>
+
+        <h2>Open a comparison</h2>
+        <pre><code>kitrove apply</code></pre>
+        <ol>
+          <li>Choose a tool and the same scope you used when you applied the skill.</li>
+          <li>Open <strong>Choose specific items or review a blocker</strong> and find the saved skill’s number.</li>
+          <li>Type <code>compare 3</code>, for example, if the skill is item 3. Use <code>diff 3</code> to see text changes. Kitrove also reports differences in supporting files and bundle layout.</li>
+        </ol>
+        <p>Comparison reads both copies. Applying an update still requires a separate preview and approval.</p>
+
+        <h2>Read the result</h2>
+        <dl class="guide-results">
+          <dt>The saved skill changed</dt>
+          <dd>The tool copy still matches the last placement. If Kitrove marks the skill ready, preview applying the saved update.</dd>
+          <dt>The tool copy changed</dt>
+          <dd>Review the local edit before deciding whether to collect it as an update. <code>kitrove adopt --help</code> shows how to specify the current saved revision when updating.</dd>
+          <dt>Both copies changed</dt>
+          <dd>Open the diff and decide which changes to keep before updating either copy.</dd>
+          <dt>The copy is unmanaged</dt>
+          <dd>There is no verified Kitrove placement to compare against. Matching contents alone do not establish ownership. Review the copy or choose a different destination.</dd>
+        </dl>
+        <p>For a first run, follow the <a href="../claude-code-to-opencode/">Claude Code to OpenCode guide</a> or <a href="../../docs/#starter-pack">try the starter pack</a>.</p></article>
+    </main>
+  </body>
+</html>

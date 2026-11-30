@@ -4,7 +4,19 @@ import importlib.util
 from pathlib import Path
 import shutil
 
-ASSETS = ("index.html", "docs/index.html", "styles.css", "app.js", "mark.svg")
+ASSETS = (
+    "index.html",
+    "docs/index.html",
+    "guides/index.html",
+    "guides/claude-code-to-opencode/index.html",
+    "guides/sync-agent-skills-with-git/index.html",
+    "guides/compare-skill-copies/index.html",
+    "styles.css",
+    "app.js",
+    "mark.svg",
+    "robots.txt",
+    "sitemap.xml",
+)
 
 
 def build(destination, package_payloads=None):
