@@ -2,6 +2,16 @@
 
 Notable changes to Kitrove are recorded here.
 
+## 0.1.3
+
+- Keep collecting skills when an optional administrator folder was skipped.
+  Start collection directly from the scan details.
+- Use shortcuts to resume setup with an existing collection. Quick collect
+  shows ready and skipped counts before asking whether to save the ready skills.
+- Page through the Apply preview and choose Add or Back in the selector.
+- In Pi-only ready previews, leave out new copies when a shared folder already
+  has a skill of the same name. Select a specific skill to add a separate Pi copy.
+
 ## 0.1.2
 
 - In `kitrove apply`, use `compare N` to see whether the saved skill, the tool

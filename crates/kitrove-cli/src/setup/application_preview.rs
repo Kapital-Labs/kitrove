@@ -108,13 +108,34 @@ pub(super) fn confirm<R: PromptInput, W: Write>(
             if items.is_empty() { 0 } else { start + 1 }
         ))?;
         page(dialog, &items[start..end])?;
-        match dialog.decision(&format!("Add the previewed items?\ny        Add to all {} previewed destinations\nd        Full plan details\n] / [    Next / previous page\nEnter/n  Back [default]\nq        Quit", items.len()))?.as_str() {
-            "y" | "yes" => return Ok(true),
-            "" | "n" | "no" => return Ok(false),
-            "d" => dialog.summary(encoded)?,
-            "]" => { if end < items.len() { start = end; } },
-            "[" => start = start.saturating_sub(12),
-            _ => dialog.say("Choose y, d, a page key or n. Nothing has changed.")?,
+        let mut choices = vec![
+            (b'n', "Back".to_owned()),
+            (
+                b'y',
+                format!("Add to all {} previewed destinations", items.len()),
+            ),
+            (b'd', "Full plan details".to_owned()),
+        ];
+        if end < items.len() {
+            choices.push((b']', "Next page".to_owned()));
+        }
+        if start > 0 {
+            choices.push((b'[', "Previous page".to_owned()));
+        }
+        choices.push((b'q', "Quit".to_owned()));
+        match super::navigation::choose_with_approval(
+            dialog,
+            "Add the previewed items?",
+            &choices,
+            0,
+            b'y',
+        )? {
+            b'y' => return Ok(true),
+            b'd' => dialog.summary(encoded)?,
+            b']' => start = end,
+            b'[' => start = start.saturating_sub(12),
+            b'q' => return Err(cancelled()),
+            _ => return Ok(false),
         }
     }
 }
@@ -159,45 +180,98 @@ pub(super) fn discovery<R: PromptInput, W: Write>(
     assets: &BTreeSet<AssetId>,
     args: &MaterializeArgs,
 ) -> Result<(), CliError> {
-    let report = match scan_report(ScanArgs { harnesses: args.targets.clone(),
-        scope: if args.scope == HarnessScope::Project { ScopeSelection::Project } else { ScopeSelection::User },
-        project_root: args.project_root.clone(), roots: Vec::new(), environment: Some(root.to_owned()), json: false, verbose: false }, &crate::registry::try_tier_one_registry().map_err(|_| io_error())?) {
+    let report = match discovery_report(root, args) {
         Ok(report) => report,
         Err(error) => return dialog.warning(&format!("Other discovery locations were not verified [{}]. The exact destination plan still governs writes.", error.code)),
     };
-    let observations: Vec<_> = assets
+    let observed = assets
         .iter()
-        .filter_map(|id| {
-            if manifest.assets[id].kind != kitrove_model::AssetKind::Skill {
-                return None;
-            }
-            let count = report
-                .entries
-                .iter()
-                .filter(|entry| {
+        .filter(|&id| {
+            manifest.assets[id].kind == kitrove_model::AssetKind::Skill
+                && report.entries.iter().any(|entry| {
                     name(entry) == id.as_str()
                         && !(entry.classification
                             == kitrove_core::ScanClassification::ManagedUnchanged
                             && entry.asset_id.as_ref() == Some(id))
                 })
-                .count();
-            (count > 0).then_some((id, count))
         })
-        .collect();
-    if !observations.is_empty() {
-        dialog.warning(&format!("{} selected skill names were also observed in the selected tools' search locations. New copies may shadow or coexist with another copy; names do not prove equal contents or Kitrove ownership.", observations.len()))?;
+        .count();
+    if observed > 0 {
+        let noun = if observed == 1 { "skill" } else { "skills" };
+        dialog.warning(&format!(
+            "Found {observed} selected {noun} with the same name in tool search folders. The tool chooses which copy loads."
+        ))?;
         if args.targets.contains(&HarnessId::OpenCode) {
-            dialog.hint("OpenCode may already discover Claude and shared skills. Adding additional managed copies in the OpenCode destination creates separate definitions; matching IDs may override the existing ones. Skip approval to keep those files unchanged.")?;
+            dialog.hint("OpenCode may already discover Claude and shared skills. Adding additional managed copies in the OpenCode destination creates separate definitions; matching IDs may override the existing ones.")?;
         }
-        for (id, count) in observations.iter().take(12) {
-            dialog.say(&format!(
-                "  {}: {count} same-name observations",
-                safe(id.as_str())
-            ))?;
-        }
-        if observations.len() > 12 {
-            dialog.hint("Showing the first 12 names. Use scan --verbose with the same tool and scope for full discovery details.")?;
-        }
+        dialog.hint(
+            "Use kitrove scan --verbose with the same tool and scope to see the other copies.",
+        )?;
     }
-    dialog.hint("Discovery is a filesystem observation. Tool settings, permissions, precedence and project trust may affect which copy loads.")
+    Ok(())
+}
+
+pub(super) fn pi_shared_skill_names(
+    root: &std::path::Path,
+    args: &MaterializeArgs,
+) -> Result<BTreeSet<String>, CliError> {
+    if args.targets.len() != 1 || !args.targets.contains(&HarnessId::Pi) {
+        return Ok(BTreeSet::new());
+    }
+    Ok(discovery_report(root, args)?
+        .entries
+        .into_iter()
+        .filter(|entry| {
+            entry.root_tier == Some(kitrove_adapter_api::RootTier::Compatibility)
+                && entry.exact_source_hash.is_some()
+        })
+        .filter_map(|entry| entry.native_id)
+        .collect())
+}
+
+fn discovery_report(
+    root: &std::path::Path,
+    args: &MaterializeArgs,
+) -> Result<kitrove_core::ScanReport, CliError> {
+    scan_report(
+        ScanArgs {
+            harnesses: args.targets.clone(),
+            scope: if args.scope == HarnessScope::Project {
+                ScopeSelection::Project
+            } else {
+                ScopeSelection::User
+            },
+            project_root: args.project_root.clone(),
+            roots: Vec::new(),
+            environment: Some(root.to_owned()),
+            json: false,
+            verbose: false,
+        },
+        &crate::registry::try_tier_one_registry().map_err(|_| io_error())?,
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn apply_selector_pages_and_defaults_to_back() {
+        let items = (1..=13)
+            .map(|id| serde_json::json!({"asset_id": format!("skill-{id}"), "disposition": "install"}))
+            .collect::<Vec<_>>();
+        let plan = serde_json::json!({"items": items}).to_string();
+        let mut dialog = Dialog {
+            input: io::Cursor::new(b"]\n[\n\n"),
+            output: Vec::new(),
+            color: false,
+            terminal_input: false,
+        };
+
+        assert!(!confirm(&mut dialog, &plan).unwrap());
+        let output = String::from_utf8(dialog.output).unwrap();
+        assert_eq!(output.matches("showing 1–12").count(), 2);
+        assert!(output.contains("showing 13–13"));
+        assert!(output.contains("> [n] Back"));
+    }
 }

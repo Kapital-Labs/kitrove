@@ -111,7 +111,7 @@ pub(super) fn compare<R: PromptInput, W: Write>(
     if can_suggest_apply
         && matches!(
             super::application_readiness::inspect(root, &manifest, id, args),
-            super::application_readiness::Readiness::Ready
+            super::application_readiness::Readiness::Ready { .. }
         )
     {
         dialog.hint(&format!(

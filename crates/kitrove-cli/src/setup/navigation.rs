@@ -13,6 +13,7 @@ use super::{menu_input, presentation};
 use crate::args::CliError;
 
 const INLINE_MENU_HINT: &str = "Press a shortcut to select, or use Up/Down and Enter.";
+const APPROVAL_HINT: &str = "Use shortcuts or Up/Down. Press Enter on Add to approve.";
 
 pub(super) fn choose(
     dialog: &mut Dialog<impl PromptInput, impl Write>,
@@ -20,17 +21,48 @@ pub(super) fn choose(
     choices: &[(u8, impl AsRef<str>)],
     default: usize,
 ) -> Result<u8, CliError> {
+    choose_menu(dialog, title, choices, default, None)
+}
+
+pub(super) fn choose_with_approval(
+    dialog: &mut Dialog<impl PromptInput, impl Write>,
+    title: &str,
+    choices: &[(u8, impl AsRef<str>)],
+    default: usize,
+    approval: u8,
+) -> Result<u8, CliError> {
+    choose_menu(dialog, title, choices, default, Some(approval))
+}
+
+fn choose_menu(
+    dialog: &mut Dialog<impl PromptInput, impl Write>,
+    title: &str,
+    choices: &[(u8, impl AsRef<str>)],
+    default: usize,
+    approval: Option<u8>,
+) -> Result<u8, CliError> {
     let keys: Vec<_> = choices.iter().map(|(key, _)| *key).collect();
     let arrows = dialog.terminal_input && supports_arrows(choices);
-    let menu = message(title, choices, default, arrows);
+    let hint = if arrows {
+        if approval.is_some() {
+            APPROVAL_HINT
+        } else {
+            INLINE_MENU_HINT
+        }
+    } else {
+        "Type a shortcut, then Enter. Enter alone selects the marked action."
+    };
+    let menu = message(title, choices, default, hint);
     if !arrows {
         loop {
-            let answer = dialog.menu_answer(&menu, keys.contains(&b'q'))?;
+            let answer = dialog
+                .menu_answer(&menu, keys.contains(&b'q'))?
+                .to_ascii_lowercase();
             match answer.as_bytes() {
                 [] => return Ok(keys[default]),
-                [key] if keys.contains(&key.to_ascii_lowercase()) => {
-                    return Ok(key.to_ascii_lowercase());
-                }
+                [key] if keys.contains(key) => return Ok(*key),
+                b"yes" if keys.contains(&b'y') => return Ok(b'y'),
+                b"no" if keys.contains(&b'y') && keys.contains(&b'n') => return Ok(b'n'),
                 _ => dialog.say("Choose a listed shortcut, then press Enter.")?,
             }
         }
@@ -50,9 +82,12 @@ pub(super) fn choose(
                 Ok(Event::Up) => selected = (selected + choices.len() - 1) % choices.len(),
                 Ok(Event::Down) => selected = (selected + 1) % choices.len(),
                 Ok(Event::Enter) => break Ok(keys[selected]),
+                Ok(Event::Shortcut(index)) if approval == Some(keys[index]) => {
+                    selected = index;
+                }
                 Ok(Event::Shortcut(index)) => {
                     if index != selected
-                        && redraw(&mut dialog.output, choices, index, dialog.color).is_err()
+                        && redraw(&mut dialog.output, choices, index, dialog.color, hint).is_err()
                     {
                         break Err(io_error());
                     }
@@ -61,7 +96,7 @@ pub(super) fn choose(
                 Ok(Event::Ignored) => continue,
                 Err(error) => break Err(error),
             }
-            if redraw(&mut dialog.output, choices, selected, dialog.color).is_err() {
+            if redraw(&mut dialog.output, choices, selected, dialog.color, hint).is_err() {
                 break Err(io_error());
             }
         };
@@ -105,23 +140,14 @@ fn row(key: u8, label: &str, selected: bool) -> String {
     )
 }
 
-fn message(
-    title: &str,
-    choices: &[(u8, impl AsRef<str>)],
-    selected: usize,
-    arrows: bool,
-) -> String {
+fn message(title: &str, choices: &[(u8, impl AsRef<str>)], selected: usize, hint: &str) -> String {
     let mut text = title.to_owned();
     for (index, (key, label)) in choices.iter().enumerate() {
         text.push('\n');
         text.push_str(&row(*key, label.as_ref(), index == selected));
     }
     text.push('\n');
-    text.push_str(if arrows {
-        INLINE_MENU_HINT
-    } else {
-        "Type a shortcut, then Enter. Enter alone selects the marked action."
-    });
+    text.push_str(hint);
     text
 }
 
@@ -131,6 +157,7 @@ fn redraw(
     choices: &[(u8, impl AsRef<str>)],
     selected: usize,
     color: bool,
+    hint: &str,
 ) -> io::Result<()> {
     // This bounded region contains compiled menu labels only. Raw mode needs explicit CRLF.
     write!(out, "\x1b[{}A\r", choices.len() + 1)?;
@@ -144,7 +171,7 @@ fn redraw(
         )?;
         write!(out, "\r\n")?;
     }
-    write!(out, "\x1b[2K  {INLINE_MENU_HINT}\r\n\x1b[2K> ")?;
+    write!(out, "\x1b[2K  {hint}\r\n\x1b[2K> ")?;
     out.flush()
 }
 

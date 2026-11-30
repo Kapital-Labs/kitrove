@@ -104,7 +104,7 @@ pub(super) fn apply<R: PromptInput, W: Write>(
         let ItemSelection { ids, bulk } = if let Some(selection) = retry_selection.take() {
             selection
         } else if let Some(previous) = preview_ready.take() {
-            let ready = ready_items(root, &manifest, previous.iter(), &args);
+            let ready = ready_items(dialog, root, &manifest, previous.iter(), &args)?;
             if ready.is_empty() {
                 dialog.say("None of the selected skills are ready. Choose other items or check the reasons beside each skill.")?;
                 continue;
@@ -325,7 +325,7 @@ fn select_items<R: PromptInput, W: Write>(
         b's' => return choose_items(dialog, root, manifest, suggested, args),
         _ => return Ok(ItemSelection::default()),
     };
-    let ready = ready_items(root, manifest, candidates.iter(), args);
+    let ready = ready_items(dialog, root, manifest, candidates.iter(), args)?;
     dialog.say(&format!(
         "{} of {} selected skills ready to add",
         ready.len(),
@@ -377,7 +377,7 @@ fn choose_items<R: PromptInput, W: Write>(
         for check in &checks {
             use super::application_readiness::Readiness;
             counts[match check {
-                Readiness::Ready => 0,
+                Readiness::Ready { .. } => 0,
                 Readiness::Current => 1,
                 Readiness::NeedsReview(error) if error.code == "apply.skill_trust_required" => 2,
                 Readiness::NeedsReview(error) if error.code == "apply.destination_unmanaged" => 3,
@@ -465,7 +465,13 @@ fn choose_items<R: PromptInput, W: Write>(
             "back" => start = start.saturating_sub(PAGE_SIZE),
             "" | "n" => return Ok(ItemSelection::default()),
             "ready" => {
-                let ready = ready_items(root, manifest, shown.iter().map(|(_, id)| *id), args);
+                let ready = ready_items(
+                    dialog,
+                    root,
+                    manifest,
+                    shown.iter().map(|(_, id)| *id),
+                    args,
+                )?;
                 if !ready.is_empty() {
                     return Ok(ready.into());
                 }
@@ -577,19 +583,44 @@ fn choose_items<R: PromptInput, W: Write>(
 }
 
 fn ready_items<'a>(
+    dialog: &mut Dialog<impl PromptInput, impl Write>,
     root: &std::path::Path,
     manifest: &EnvironmentManifest,
     ids: impl Iterator<Item = &'a AssetId>,
     args: &MaterializeArgs,
-) -> Vec<AssetId> {
-    ids.filter(|id| {
-        matches!(
-            super::application_readiness::inspect(root, manifest, id, args),
-            super::application_readiness::Readiness::Ready
-        )
-    })
-    .cloned()
-    .collect()
+) -> Result<Vec<AssetId>, CliError> {
+    use super::application_readiness::{Readiness, inspect};
+
+    let pi_shared = match super::application_preview::pi_shared_skill_names(root, args) {
+        Ok(names) => names,
+        Err(error) => {
+            dialog.warning(&format!(
+                "Could not check Pi's shared folders [{}].",
+                error.code
+            ))?;
+            BTreeSet::new()
+        }
+    };
+    let mut ready = Vec::new();
+    let mut shared = 0;
+    for id in ids {
+        match inspect(root, manifest, id, args) {
+            Readiness::Ready {
+                new_destination: true,
+            } if pi_shared.contains(id.as_str()) => {
+                shared += 1;
+            }
+            Readiness::Ready { .. } => ready.push(id.clone()),
+            _ => {}
+        }
+    }
+    if shared > 0 {
+        let noun = if shared == 1 { "skill" } else { "skills" };
+        dialog.say(&format!(
+            "Skipped {shared} {noun} with the same name in Pi's shared folders. Select an item by number to add a separate Pi copy."
+        ))?;
+    }
+    Ok(ready)
 }
 
 fn description(

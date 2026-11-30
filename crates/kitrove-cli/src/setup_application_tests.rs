@@ -54,6 +54,47 @@ fn all_four_tools_choose_destination_first_and_install_skills_without_version_pr
 }
 
 #[test]
+fn pi_ready_selection_skips_new_shared_names_but_allows_explicit_and_managed_placement() {
+    let (_tmp, a) = prepared();
+    let shared = a.join("home/.agents/skills/alpha/SKILL.md");
+    std::fs::create_dir_all(shared.parent().unwrap()).unwrap();
+    let shared_bytes =
+        b"---\nname: alpha\ndescription: Shared definition.\n---\nKeep the shared definition.\n";
+    std::fs::write(&shared, shared_bytes).unwrap();
+    let beta = a.join("home/.pi/agent/skills/beta/SKILL.md");
+    std::fs::create_dir_all(beta.parent().unwrap()).unwrap();
+    std::fs::write(
+        &beta,
+        "---\nname: beta\ndescription: Synthetic skill.\n---\nKeep the Pi definition.\n",
+    )
+    .unwrap();
+    script(&a, "1\nfrom pi\ny\nn\n5\n", true, "");
+    std::fs::remove_dir_all(beta.parent().unwrap()).unwrap();
+
+    let pi_alpha = beta
+        .parent()
+        .unwrap()
+        .with_file_name("alpha")
+        .join("SKILL.md");
+    let preview = script(&a, "2\n3\n1\nr\ny\n5\n", true, "");
+    assert!(preview.contains("Skipped 1 skill with the same name in Pi's shared folders."));
+    assert!(preview.contains("1 of 2 selected skills ready to add"));
+    assert!(beta.is_file());
+    assert!(!pi_alpha.exists());
+    assert_eq!(std::fs::read(&shared).unwrap(), shared_bytes);
+
+    let explicit = script(&a, "2\n3\n1\ns\n1\ny\n5\n", true, "");
+    assert!(explicit.contains("Found 1 selected skill with the same name in tool search folders."));
+    let installed = std::fs::read(&pi_alpha).unwrap();
+    assert_ne!(installed, shared_bytes);
+    std::fs::remove_dir_all(pi_alpha.parent().unwrap()).unwrap();
+    let restore = script(&a, "2\n3\n1\nr\ny\n5\n", true, "");
+    assert!(restore.contains("Restore managed copy: alpha"));
+    assert_eq!(std::fs::read(&pi_alpha).unwrap(), installed);
+    assert_eq!(std::fs::read(&shared).unwrap(), shared_bytes);
+}
+
+#[test]
 fn project_scope_for_each_tool_writes_only_the_confirmed_project() {
     for (key, destination) in [
         ("1", ".claude/skills"),

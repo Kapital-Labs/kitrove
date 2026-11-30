@@ -9,6 +9,7 @@ use kitrove_model::EnvironmentManifest;
 const SELECTION_PROMPT: &str = concat!(
     "Choose skills to collect\n",
     "Enter         Preview eligible skills\n",
+    "c + Enter     Quick collect\n",
     "1,4,7         Preview specific skills\n",
     "from TOOL     Use only that tool's copies\n",
     "v             Browse source copies\n",
@@ -19,6 +20,7 @@ const SELECTION_PROMPT: &str = concat!(
 const SELECTION_HELP: &str = concat!(
     "Collection selection help\n",
     "Enter         Preview eligible skills\n",
+    "c             Show counts and confirm the ready set\n",
     "from TOOL     Use only that tool's copies (for example, from codex)\n",
     "1,4,7         Preview listed skills by number\n",
     "all,-3,-8     All except 3 and 8 (or -3,-8)\n",
@@ -29,10 +31,10 @@ const SELECTION_HELP: &str = concat!(
 );
 const READY_PROMPT: &str = concat!(
     "Collect these skills?\n",
-    "y             Save the previewed skills\n",
+    "y + Enter     Save the ready skills\n",
+    "d             Show all ready and skipped skills\n",
     "s             Choose again\n",
     "r             Review individually\n",
-    "d             Full preview details\n",
     "Enter/n       Skip [default]\n",
     "q             Quit",
 );
@@ -123,8 +125,8 @@ pub(super) fn collect_report<R: PromptInput, W: Write>(
     let mut inventory_start = 0;
     let mut inventory_filter = String::new();
     'selection: loop {
-        let mut selected = if let Some(indices) = next_selection.take() {
-            indices
+        let (mut selected, quick) = if let Some(indices) = next_selection.take() {
+            (indices, false)
         } else {
             loop {
                 let prompt = if inventory_filter.is_empty() {
@@ -174,14 +176,15 @@ pub(super) fn collect_report<R: PromptInput, W: Write>(
                     }
                     _ => {}
                 }
-                let indices = if response.is_empty() {
+                let quick = response == "c";
+                let indices = if response.is_empty() || quick {
                     Some((0..candidates.len()).collect::<Vec<_>>())
                 } else {
                     collection_selection::select(&response, &candidates)
                 };
                 match indices {
                     Some(indices) => {
-                        break indices
+                        let included = indices
                             .into_iter()
                             .filter(|index| {
                                 name(candidates[*index])
@@ -189,6 +192,7 @@ pub(super) fn collect_report<R: PromptInput, W: Write>(
                                     .contains(&inventory_filter)
                             })
                             .collect::<Vec<_>>();
+                        break (included, quick);
                     }
                     None => {
                         dialog.say("Use a displayed tool (from codex), shown numbers, all,-3,-8 or -3,-8. Do not mix positive and negative numbers. Nothing has changed.")?;
@@ -202,7 +206,15 @@ pub(super) fn collect_report<R: PromptInput, W: Write>(
         }
         let aliases = collection_selection::shared_source_aliases(report, &candidates, &selected);
         selected.retain(|index| !aliases.contains(index));
-        let (items, skipped) = preview(dialog, root, report, &candidates, &selected, &aliases)?;
+        let (items, skipped) = preview(
+            dialog,
+            root,
+            report,
+            &candidates,
+            &selected,
+            &aliases,
+            quick,
+        )?;
         let sources = if items.is_empty() && skipped.has_ambiguity() {
             collection_selection::source_choices(&candidates, &selected)
         } else {
@@ -374,11 +386,16 @@ fn preview<R: PromptInput, W: Write>(
     candidates: &[&ScanEntry],
     selected: &[usize],
     aliases: &BTreeSet<usize>,
+    quick: bool,
 ) -> Result<(Vec<PreviewedItem>, Skipped), CliError> {
     let mut manifest = load_manifest(root)?;
     let mut items = Vec::new();
     let mut skipped = Skipped::default();
-    dialog.heading("Adoption preview (no writes)")?;
+    if quick {
+        dialog.heading("Quick collection")?;
+    } else {
+        dialog.heading("Adoption preview (no writes)")?;
+    }
     for (index, entry) in candidates.iter().enumerate() {
         if aliases.contains(&index) {
             continue;
@@ -433,6 +450,17 @@ fn preview<R: PromptInput, W: Write>(
             )),
         }
     }
+    if quick && !items.is_empty() {
+        let ready = items.len();
+        let omitted = selected.len() - ready;
+        let skill_word = if ready == 1 { "skill" } else { "skills" };
+        let copy_word = if omitted == 1 { "copy" } else { "copies" };
+        dialog.say(&format!(
+            "{ready} {skill_word} ready to save · {omitted} selected {copy_word} will be skipped"
+        ))?;
+        return Ok((items, skipped));
+    }
+
     let selected_names = selected
         .iter()
         .map(|index| name(candidates[*index]))
@@ -448,7 +476,7 @@ fn preview<R: PromptInput, W: Write>(
         }
         if items.len() > 6 {
             dialog.hint(&format!(
-                "  {} more ready. Use d to see all names and per-tool compatibility.",
+                "  {} more ready. Full details list every skill.",
                 items.len() - 6
             ))?;
         }

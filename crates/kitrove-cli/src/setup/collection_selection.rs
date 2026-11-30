@@ -208,7 +208,7 @@ impl Skipped {
                 dialog.say(&format!("    - {detail}"))?;
             }
             if self.blockers.len() > 3 {
-                dialog.hint("Showing the first 3 blocked skills. Use d for details.")?;
+                dialog.hint("Showing the first 3 blocked skills.")?;
             }
         }
         if self
@@ -218,9 +218,6 @@ impl Skipped {
             dialog.hint(
                 "Matching names do not prove matching contents. Nothing existing is overwritten.",
             )?;
-        }
-        if !self.details.is_empty() {
-            dialog.hint("Use d for skipped details and per-tool compatibility.")?;
         }
         Ok(())
     }
