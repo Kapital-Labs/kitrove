@@ -57,6 +57,14 @@ class SiteTests(unittest.TestCase):
                 set(module.ASSETS) | {"CNAME", ".nojekyll"},
             )
             self.assertEqual((target / "CNAME").read_text(), "kitrove.dev\n")
+            verification = ElementTree.parse(target / "BingSiteAuth.xml")
+            homepage = Page(target / "index.html")
+            self.assertTrue(
+                [verification.findtext("user")]
+                == [attrs.get("content") for tag, attrs in homepage.tags
+                    if tag == "meta" and attrs.get("name") == "msvalidate.01"],
+                "Bing's two public ownership proofs must match",
+            )
             with self.assertRaises(FileExistsError):
                 module.build(target)
 

@@ -16,6 +16,7 @@ ASSETS = (
     "mark.svg",
     "robots.txt",
     "sitemap.xml",
+    "BingSiteAuth.xml",
 )
 
 
