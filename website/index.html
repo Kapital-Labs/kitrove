@@ -3,18 +3,28 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Kitrove · Take your skills with you</title>
+    <title>Kitrove | Open-source AI agent skills manager</title>
     <meta
       name="description"
-      content="Collect skills from your AI coding tools, review what transfers, and bring your collection to another tool or computer. Start with Kitrove's guided setup."
+      content="Collect and reuse your skills across Claude Code, Codex, Pi, and OpenCode. Preview transfers and compare skill copies with Kitrove."
     />
     <meta name="theme-color" content="#edf3fa" />
-    <meta property="og:title" content="Kitrove · Take your skills with you" />
+    <meta property="og:title" content="Kitrove | Open-source AI agent skills manager" />
     <meta
       property="og:description"
-      content="Your agent skills, collected and ready for the next tool or computer."
+      content="Collect skills from Claude Code, Codex, Pi, and OpenCode. Preview what transfers and compare saved skills with tool copies."
     />
     <meta property="og:type" content="website" />
+    <meta property="og:url" content="https://kitrove.dev/" />
+    <link rel="canonical" href="https://kitrove.dev/" />
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "WebSite",
+        "name": "Kitrove",
+        "url": "https://kitrove.dev/"
+      }
+    </script>
     <link rel="icon" href="./mark.svg" type="image/svg+xml" />
     <link rel="stylesheet" href="./styles.css" />
     <script src="./app.js" defer></script>
@@ -30,6 +40,7 @@
       >
       <nav aria-label="Main navigation">
         <a href="#how">How it works</a><a href="./docs/">Docs</a
+        ><a href="./guides/">Guides</a
         ><a href="https://github.com/Kapital-Labs/kitrove"
           >GitHub <span aria-hidden="true">↗</span></a
         >
@@ -47,13 +58,11 @@
             ><span class="dot"></span> Kitrove 0.1.2
             <span aria-hidden="true">↗</span></a
           >
-          <h1>
-            Try the next tool.<br />Take your<br /><span>skills with you.</span>
-          </h1>
+          <h1>Take your <span>agent skills</span> to your next tool.</h1>
           <p class="lede">
-            That skill you found. The instructions you refined. Collect them
-            with Kitrove, then choose what to bring to another agent tool or
-            computer.
+            Kitrove is a local-first, open-source CLI for collecting and reusing
+            skills across Claude Code, Codex, Pi, and OpenCode. Preview what will
+            transfer and compare saved skills with the copies in your tools.
           </p>
           <div class="actions">
             <a class="button" href="#install"
@@ -170,14 +179,19 @@
                 Select a destination and review what transfers. If a destination
                 has an unmanaged file in the way, Kitrove stops instead of
                 overwriting it.
-                <a href="./docs/#compare-skills">See what changed in a saved skill</a>.
+                <a href="./guides/compare-skill-copies/">See what changed in a saved skill</a>.
               </p>
             </div>
           </li>
         </ol>
-        <a class="text-link" href="./docs/#starter-pack"
-          >Try the five-minute starter pack <span aria-hidden="true">→</span></a
-        >
+        <div class="related-guides">
+          <a class="text-link" href="./docs/#starter-pack"
+            >Try the five-minute starter pack <span aria-hidden="true">→</span></a
+          >
+          <a class="text-link" href="./guides/claude-code-to-opencode/"
+            >Move Claude Code skills to OpenCode <span aria-hidden="true">→</span></a
+          >
+        </div>
       </section>
       <section class="second-computer">
         <div class="shell section second-grid">
@@ -450,6 +464,7 @@
       <p>A portable collection for the way you work.</p>
       <nav aria-label="Footer">
         <a href="./docs/">Docs</a
+        ><a href="./guides/">Guides</a
         ><a href="https://github.com/Kapital-Labs/kitrove/releases">Releases</a
         ><a href="https://github.com/Kapital-Labs/kitrove/issues">Feedback</a>
       </nav>

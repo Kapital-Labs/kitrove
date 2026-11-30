@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Sync Agent Skills Between Computers With Git | Kitrove</title>
+    <meta name="description" content="Connect two computers to a private Git repository for Kitrove and review the upload and download plan before each sync." />
+    <link rel="canonical" href="https://kitrove.dev/guides/sync-agent-skills-with-git/" />
+    <meta property="og:title" content="Sync Agent Skills Between Computers With Git" />
+    <meta property="og:description" content="Connect two computers to a private Git repository for Kitrove and review the upload and download plan before each sync." />
+    <meta property="og:type" content="article" />
+    <meta property="og:url" content="https://kitrove.dev/guides/sync-agent-skills-with-git/" />
+    <link rel="icon" href="../../mark.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="../../styles.css" />
+  </head>
+  <body>
+    <a class="skip" href="#main">Skip to content</a>
+    <header class="shell header">
+      <a class="brand" href="../../"><img src="../../mark.svg" width="32" height="32" alt="" />kitrove</a>
+      <nav aria-label="Main navigation">
+        <a href="../../#how">How it works</a>
+        <a href="../../docs/">Docs</a>
+        <a href="../">Guides</a>
+        <a href="https://github.com/Kapital-Labs/kitrove">GitHub ↗</a>
+      </nav>
+      <a class="button small" href="../../#install">Get Kitrove ↓</a>
+    </header>
+    <main id="main" class="shell docs-content guide">
+      <a class="guide-back" href="../">← All guides</a>
+      <article><h1>Sync agent skills between computers with Git</h1>
+        <p class="lede">Use a dedicated private Git repository to share one Kitrove collection between two computers. Each sync starts when you run it and shows what it will send and receive.</p>
+        <p>These steps use Kitrove 0.1.2. Set up a collection on the first computer and create an empty private repository with your Git host. Leave the README, license, and templates unset.</p>
+
+        <h2>1. Publish the first collection</h2>
+        <pre><code>kitrove configure</code></pre>
+        <ol>
+          <li>Open the collection and choose <strong>Sync this collection with another computer</strong>, then <strong>Git repository</strong>.</li>
+          <li>Paste the clone URL. Use <code>https://</code> for HTTPS or <code>ssh://</code> for SSH. HTTPS can prompt for a username and a hidden access token. SSH requires an existing known-hosts file.</li>
+          <li>Review the upload and download counts. Approve the plan to publish your first snapshot.</li>
+        </ol>
+        <p>Kitrove writes collection snapshots to the repository you choose. Keep credentials out of the clone URL. Each computer keeps its own credentials, local trust decisions, and tool placement records.</p>
+
+        <h2>2. Connect the second computer</h2>
+        <pre><code>kitrove init</code></pre>
+        <p>Choose <strong>Connect a second computer to the whole collection</strong>. Create an empty local collection and choose the same Git repository. Review the plan to bring down the saved items. Run <code>kitrove apply</code> when you want to add any of those items to a tool on this computer.</p>
+
+        <h2>How does Kitrove handle conflicts?</h2>
+        <p>If both computers change the same item in conflicting ways, Kitrove stops for review. If both computers already have populated collections with no shared history, choose <strong>Import specific items</strong> for a one-time copy. That choice leaves the remote collection in place.</p>
+        <p>See the <a href="../../docs/#second-computer">setup reference for Git, SSH, and shared folders</a>.</p></article>
+    </main>
+  </body>
+</html>

@@ -654,6 +654,47 @@ details p {
 .docs-content a {
   color: var(--blue);
 }
+.guide {
+  max-width: 760px;
+  padding-block: clamp(32px, 6vw, 76px);
+}
+.guide .guide-back {
+  display: inline-block;
+  margin-bottom: 24px;
+}
+.guide .lede {
+  font-size: 1.18rem;
+  line-height: 1.55;
+}
+.guide-list {
+  margin: 32px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.guide-list li {
+  padding: 22px 0;
+  border-top: 1px solid var(--line);
+}
+.guide-list h2,
+.guide-list p {
+  margin: 0;
+}
+.guide-list p,
+.guide-results dt {
+  margin-top: 10px;
+}
+.guide-results dt {
+  font-weight: 700;
+}
+.guide-results dd {
+  margin: 0 0 16px;
+}
+.related-guides {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 24px;
+  margin-top: 22px;
+}
 @media (min-width: 1500px) {
   .hero {
     padding-block: 90px 110px;

@@ -2,12 +2,16 @@
 from html.parser import HTMLParser
 from pathlib import Path
 from urllib.parse import urlsplit, unquote
+from xml.etree import ElementTree
 import unittest
 import importlib.util
 import tempfile
 import shutil
 
 ROOT = Path(__file__).resolve().parents[1]
+BUILD_SPEC = importlib.util.spec_from_file_location("site_build", ROOT / "build.py")
+SITE_BUILD = importlib.util.module_from_spec(BUILD_SPEC)
+BUILD_SPEC.loader.exec_module(SITE_BUILD)
 
 
 class Page(HTMLParser):
@@ -38,7 +42,7 @@ class SiteTests(unittest.TestCase):
             # Static build semantics stay offline; package staging has separate tests.
             fixture = Path(temp) / "source"
             fixture.mkdir()
-            for name in ("build.py", "package_assets.py", "index.html", "docs/index.html", "styles.css", "app.js", "mark.svg"):
+            for name in ("build.py", "package_assets.py", *SITE_BUILD.ASSETS):
                 target = fixture / name
                 target.parent.mkdir(parents=True, exist_ok=True)
                 shutil.copyfile(ROOT / name, target)
@@ -55,6 +59,43 @@ class SiteTests(unittest.TestCase):
             self.assertEqual((target / "CNAME").read_text(), "kitrove.dev\n")
             with self.assertRaises(FileExistsError):
                 module.build(target)
+
+    def test_canonical_pages_and_sitemap_match_public_html(self):
+        site = "https://kitrove.dev/"
+        expected = set()
+        for name in SITE_BUILD.ASSETS:
+            if not name.endswith(".html"):
+                continue
+            self.assertTrue(name.endswith("index.html"), name)
+            url = site + name.removesuffix("index.html")
+            page = Page(ROOT / name)
+            self.assertEqual(
+                [attrs.get("href") for tag, attrs in page.tags
+                 if tag == "link" and attrs.get("rel") == "canonical"],
+                [url],
+                name,
+            )
+            self.assertEqual(
+                [attrs.get("content") for tag, attrs in page.tags
+                 if tag == "meta" and attrs.get("property") == "og:url"],
+                [url],
+                name,
+            )
+            expected.add(url)
+        namespace = "{http://www.sitemaps.org/schemas/sitemap/0.9}"
+        sitemap = ElementTree.parse(ROOT / "sitemap.xml")
+        published = [loc.text for loc in sitemap.findall(f"{namespace}url/{namespace}loc")]
+        self.assertCountEqual(published, expected)
+        self.assertIn(f"Sitemap: {site}sitemap.xml", (ROOT / "robots.txt").read_text().splitlines())
+
+    def test_guides_are_linked_from_the_site(self):
+        for relative in ("index.html", "docs/index.html"):
+            pages = Page(ROOT / relative)
+            self.assertTrue(any(ref.endswith("/guides/") for ref in pages.refs), relative)
+        index = Page(ROOT / "guides/index.html")
+        for name in SITE_BUILD.ASSETS:
+            if name.startswith("guides/") and name.count("/") == 2:
+                self.assertIn("./" + name.removeprefix("guides/").removesuffix("index.html"), index.refs)
 
     def test_local_links_and_fragments(self):
         for path in ROOT.rglob("*.html"):
