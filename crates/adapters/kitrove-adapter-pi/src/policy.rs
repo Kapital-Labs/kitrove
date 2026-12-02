@@ -83,6 +83,10 @@ impl HarnessObservationPolicy for PiObservationPolicy {
         ))
     }
 
+    fn recurse_into_skill_directories(&self) -> bool {
+        false
+    }
+
     fn classify_locator(
         &self,
         locator: &CandidateLocator,

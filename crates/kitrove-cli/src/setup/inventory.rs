@@ -10,7 +10,7 @@ use crate::args::{CliError, ScanArgs};
 use crate::scan::{report_needs_attention, resolve_required_environment_root, scan_report};
 use crate::scan_display::{
     diagnostics, folder_issue, folder_issue_summary, optional_folder_issue, selectable,
-    write_entry, write_folder_issue,
+    write_entry, write_folder_issue, write_review_entry,
 };
 
 const PAGE_SIZE: usize = 12;
@@ -221,10 +221,11 @@ fn browse_group(
     dialog: &mut Dialog<impl PromptInput, impl io::Write>,
     label: &str,
     entries: &[&ScanEntry],
-    show_status: bool,
+    review: bool,
     can_collect: bool,
 ) -> Result<bool, CliError> {
     let mut start = 0;
+    let mut details = false;
     loop {
         let end = (start + PAGE_SIZE).min(entries.len());
         dialog.heading(&format!(
@@ -234,13 +235,17 @@ fn browse_group(
         ))?;
         let mut rows = String::new();
         for entry in &entries[start..end] {
-            write_entry(&mut rows, entry, show_status);
+            if review {
+                write_review_entry(&mut rows, entry, details);
+            } else {
+                write_entry(&mut rows, entry, false);
+            }
         }
         dialog.say(rows.trim_end())?;
         if can_collect {
             dialog.hint("These sources can be previewed. Existing collection names and blockers are checked next.")?;
-        } else if show_status {
-            dialog.hint("These skills need attention before they can be collected. View diagnostics for details.")?;
+        } else if review {
+            dialog.hint("Go back to collect ready skills or scan again.")?;
         }
         let mut choices = vec![(b'b', "Back".to_owned())];
         if end < entries.len() {
@@ -252,8 +257,17 @@ fn browse_group(
         if can_collect {
             choices.push((b'a', "Add skills to collection".to_owned()));
         }
+        if review {
+            let label = if details {
+                "Hide details"
+            } else {
+                "Show details"
+            };
+            choices.push((b'd', label.to_owned()));
+        }
         choices.push((b'q', "Quit".to_owned()));
         match navigation::choose(dialog, "Browse skills", &choices, 0)? {
+            b'd' => details = !details,
             b'n' => start = end,
             b'p' => start -= PAGE_SIZE,
             b'a' => return Ok(true),

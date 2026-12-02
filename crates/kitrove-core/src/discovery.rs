@@ -515,6 +515,11 @@ fn walk_root(
                     original_document_name: "SKILL.md".to_owned(),
                 };
                 classify_locator(policy, root, profile, budget, locator, None, report);
+                if root.enabled_layouts.contains(&SkillSourceLayout::Directory)
+                    && !policy.recurse_into_skill_directories()
+                {
+                    continue;
+                }
             }
 
             let mut child_key = pending_entry.parent_key;

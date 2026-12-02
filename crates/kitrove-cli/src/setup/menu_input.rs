@@ -39,7 +39,7 @@ impl Mode {
         })
     }
 
-    // Only the scan arrow decoder uses this two-byte, bounded continuation mode.
+    // The shared arrow decoder uses this two-byte, bounded continuation mode.
     pub(super) fn timed_continuation(&mut self, timed: bool) -> io::Result<()> {
         use rustix::termios::SpecialCodeIndex;
         let mut mode = rustix::termios::tcgetattr(&self.input)?;
