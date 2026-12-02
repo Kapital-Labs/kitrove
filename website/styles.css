@@ -454,7 +454,7 @@ figcaption {
 .platform-panel {
   scroll-margin-top: 25px;
 }
-.platform-panel + .platform-panel {
+.platform-panel + .platform-panel:not([role="tabpanel"]) {
   border-top: 1px solid var(--line);
   margin-top: 24px;
   padding-top: 24px;

@@ -45,7 +45,7 @@
         ><a href="#help">More documentation</a>
       </nav>
       <main id="main" class="docs-content">
-        <p class="eyebrow">Getting started · 0.1.3</p>
+        <p class="eyebrow">Getting started · 0.1.4</p>
         <h1>Your first collection.</h1>
         <p>
           Kitrove collects skills from your agent tools and helps you apply
@@ -57,25 +57,15 @@
           <a href="../guides/">guides for moving, syncing, and comparing skills</a>.
         </p>
         <h2 id="install">Install Kitrove</h2>
-        <p>
-          Kitrove 0.1.3 is available for Apple Silicon macOS, x86-64 Linux and
-          x86-64 Windows. To try it with disposable skills first, use a new
-          isolated collection and empty destinations.
-        </p>
-        <p>
-          On an Apple Silicon Mac with
-          <a href="https://brew.sh/">Homebrew</a> installed:
-        </p>
+        <p>Kitrove 0.1.4 runs on Apple Silicon Macs, x86-64 Windows, and x86-64 Linux.</p>
+        <h3>Install on macOS with <a href="https://brew.sh/">Homebrew</a></h3>
         <pre><code>brew install --cask kapital-labs/tap/kitrove
 kitrove --version</code></pre>
         <p>
-          The installed version should report <code>kitrove 0.1.3</code>.
-          Homebrew checks the pinned archive checksum; you trust Homebrew and the
-          <a href="https://github.com/Kapital-Labs/homebrew-tap"
-            >reviewed tap</a
-          >
-          to select it. Installation does not initialize a collection or change
-          your agent tools. Keep quarantine and Gatekeeper enabled.
+          Check for <code>kitrove 0.1.4</code>. Homebrew checks the archive against
+          the checksum in the
+          <a href="https://github.com/Kapital-Labs/homebrew-tap">Kapital Labs tap</a>.
+          Keep quarantine and Gatekeeper enabled.
         </p>
         <h3 id="upgrade-with-homebrew">Upgrade with Homebrew</h3>
         <p>Already using the <code>kitrove</code> cask from the Kapital Labs tap?</p>
@@ -89,33 +79,23 @@ kitrove --version</code></pre>
           and local state. For the older cask names, see
           <a href="#existing-installations">Existing installations</a>.
         </p>
+        <h3>Manual downloads</h3>
         <p>
-          <a
-            href="https://github.com/Kapital-Labs/kitrove/releases/tag/v0.1.3"
-            >Download 0.1.3</a
-          >
-          and read its
-          <a
-            href="https://github.com/Kapital-Labs/kitrove/blob/v0.1.3/release/notes/v0.1.3.md"
-            >versioned release notes</a
-          >. Verify before running a manual download on macOS, Linux or Windows:
-          follow the
-          <a
-            href="https://github.com/Kapital-Labs/kitrove/blob/v0.1.3/docs/INSTALLER.md"
-            >versioned verification and staging guide</a
-          >
-          with an independently trusted or reviewed-source-built verifier. Match
-          the exact tag, source commit and signer workflow; checksums alone are
-          not provenance. A downloaded installer cannot authenticate its own
-          first execution. Do not pipe downloads into a shell or PowerShell,
-          remove quarantine, or disable Gatekeeper.
+          <a href="https://github.com/Kapital-Labs/kitrove/releases/tag/v0.1.4"
+            >Download 0.1.4</a
+          > or read the
+          <a href="https://github.com/Kapital-Labs/kitrove/blob/v0.1.4/release/notes/v0.1.4.md"
+            >release notes</a
+          >. Use the
+          <a href="https://github.com/Kapital-Labs/kitrove/blob/v0.1.4/docs/INSTALLER.md"
+            >verification guide</a
+          > to check the download before running it.
         </p>
         <details>
-          <summary>Older Linux package channels · RC4.2 only</summary>
+          <summary>Older package channels · RC4.2</summary>
           <p>
-            The signed APT and DNF repositories carry the older RC4.2 packages.
-            The separate WinGet submission is for RC4.2. Use the GitHub download
-            above for 0.1.3.
+            APT, DNF, and the separate WinGet submission are for RC4.2.
+            Use GitHub to download 0.1.4.
           </p>
           <p>
             Linux x86-64 users can choose
@@ -133,8 +113,8 @@ kitrove --version</code></pre>
         </details>
         <h2 id="starter-pack">Try the starter pack</h2>
         <p>
-          Collect two example skills, group them into a pack, and add them to
-          a disposable OpenCode folder. Use the
+          Use a new isolated collection to collect two example skills, group
+          them into a pack, and add them to a disposable OpenCode folder. Follow the
           <a href="https://github.com/Kapital-Labs/kitrove/tree/main/examples/starter-pack"
             >five-minute walkthrough for macOS and Linux</a
           >. You can try it without installing OpenCode.
@@ -211,7 +191,9 @@ kitrove --version</code></pre>
         <p>Choose Claude Code, Codex, Pi or OpenCode and where the skills should
           be available. Start with <strong>Preview ready skills</strong> or
           <strong>Choose specific items or review a blocker</strong>. Packs are
-          listed first in the item browser. If a selection includes a blocker,
+          listed first. In a supported terminal, use Up and Down to move and
+          Left and Right to change pages. Space marks items across pages. Press
+          Enter to preview them, or type the item numbers. If a selection includes a blocker,
           Kitrove offers to preview the ready skills in that selection.
           Back is selected by default. Highlight Add with <code>y</code> or the
           arrow keys, then press Enter to approve the destinations.</p>
@@ -320,6 +302,9 @@ kitrove --version</code></pre>
         <h2 id="scan">Inspect skills and choose by name</h2>
         <pre><code>kitrove scan
 kitrove scan --harness claude --scope user</code></pre>
+        <p>Open <strong>Skills needing review</strong> for a short reason beside
+          each item. Press <code>d</code> for technical details on that page.
+          Pi reference files stay with their parent skill.</p>
         <p>
           In a terminal, scan starts with a compact summary. Press a displayed
           shortcut to select immediately, or use Up/Down and Enter.
@@ -375,14 +360,14 @@ kitrove scan --harness claude --scope user</code></pre>
           </li>
         </ul>
         <p>
-          See the <a href="https://github.com/Kapital-Labs/kitrove/releases/tag/v0.1.3">release notes</a>
+          See the <a href="https://github.com/Kapital-Labs/kitrove/releases/tag/v0.1.4">release notes</a>
           for verified workflows and platform limits. Cloud-provider sync is roadmap work.
         </p>
         <h2 id="existing-installations">Existing installations</h2>
         <p>
-          Use the 0.1.3 guarded installer for a fresh destination. If Homebrew
+          Use the 0.1.4 guarded installer for a fresh destination. If Homebrew
           installed Kitrove, follow the Homebrew upgrade steps above.
-          Follow the <a href="https://github.com/Kapital-Labs/kitrove/blob/v0.1.3/docs/INSTALLER.md">versioned installer guide</a>
+          Follow the <a href="https://github.com/Kapital-Labs/kitrove/blob/v0.1.4/docs/INSTALLER.md">versioned installer guide</a>
           for its exact preflight and recovery steps. Keep legacy RC4.2 state separate.
         </p>
         <p>
@@ -405,7 +390,7 @@ kitrove scan --harness claude --scope user</code></pre>
         <p>
           Get a read-only collection and storage report. For another collection,
           use <code>--environment</code>. The
-          <a href="https://github.com/Kapital-Labs/kitrove/blob/v0.1.3/docs/DOCTOR.md"
+          <a href="https://github.com/Kapital-Labs/kitrove/blob/v0.1.4/docs/DOCTOR.md"
             >diagnostic guide</a
           > explains the results. Doctor names the first failed retained-cleanup check
           directly in its normal report. For a retained identity mismatch on Unix, it also tells you whether the device ID, file ID or both differ. Doctor makes no changes or repairs.
@@ -415,7 +400,7 @@ kitrove scan --harness claude --scope user</code></pre>
           storage</strong>. If retained files qualify for preservation, review
           the preview and explicitly approve the move. Kitrove checks storage
           again afterward. See the
-          <a href="https://github.com/Kapital-Labs/kitrove/blob/v0.1.3/docs/QUARANTINE-RECOVERY.md"
+          <a href="https://github.com/Kapital-Labs/kitrove/blob/v0.1.4/docs/QUARANTINE-RECOVERY.md"
             >retained file recovery guide</a
           >. Start with a read-only preview.
         </p>
@@ -426,11 +411,11 @@ kitrove scan --harness claude --scope user</code></pre>
             >full setup guide</a
           >,
           <a
-            href="https://github.com/Kapital-Labs/kitrove/blob/v0.1.3/docs/INSTALLER.md"
+            href="https://github.com/Kapital-Labs/kitrove/blob/v0.1.4/docs/INSTALLER.md"
             >release verification instructions</a
           >, and
           <a
-            href="https://github.com/Kapital-Labs/kitrove/blob/v0.1.3/docs/RELEASE-ACCEPTANCE.md"
+            href="https://github.com/Kapital-Labs/kitrove/blob/v0.1.4/docs/RELEASE-ACCEPTANCE.md"
             >acceptance checklist</a
           >.
         </p>
