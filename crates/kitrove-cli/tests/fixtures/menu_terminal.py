@@ -309,7 +309,7 @@ def scan_inventory_menu():
             assert b"Ready to preview (14)" in session.output, session.output
             assert b"Skills needing review (1)" in session.output, session.output
             assert b"ready-01" not in session.output
-            assert b"skill metadata could not be read" not in session.output
+            assert b"Skill metadata could not be read." not in session.output
             session.menu_ready()
             session.output = b""
             session.send(b"1\r")
@@ -330,7 +330,15 @@ def scan_inventory_menu():
             session.send(b"2\r")
             session.prompt(b"Browse skills")
             assert b"broken" in session.output
-            assert b"skill metadata could not be read" in session.output
+            assert b"Skill metadata could not be read." in session.output
+            assert b"skill.frontmatter_invalid" not in session.output
+            assert b"[d] Show details" in session.output
+            session.menu_ready()
+            session.output = b""
+            session.send(b"d")
+            session.prompt(b"Browse skills")
+            assert b"skill.frontmatter_invalid" in session.output
+            assert b"[d] Hide details" in session.output
             session.menu_ready()
             session.output = b""
             session.send(b"b\r")
@@ -716,6 +724,14 @@ def bare_apply_pack(approve):
         command(["adopt", "alpha", "--harness", "pi", "--scope", "user"], b"yes\n")
         command(["pack", "create", "--authored", "--pack", "z-review", "--member", "alpha"], b"yes\n")
         shutil.rmtree(source.parent)
+        if approve:
+            for index in range(1, 12):
+                name = f"extra-{index:02}"
+                extra = source.parent.parent / name
+                extra.mkdir()
+                (extra / "SKILL.md").write_text(f"---\nname: {name}\ndescription: Synthetic page member.\n---\nA disposable fixture.\n")
+                command(["adopt", name, "--harness", "pi", "--scope", "user"], b"yes\n")
+                shutil.rmtree(extra)
         before = (root / "state/state.json").read_bytes()
         session = Session(root, ["apply", "--environment", str(root / "collection")])
         try:
@@ -731,16 +747,49 @@ def bare_apply_pack(approve):
             answer(b"Where should these items", b"1\r", True)
             answer(b"What would you like to add?", b"s\r", True)
             session.prompt(b"Which saved items")
+            session.menu_ready()
             assert b"1. z-review [Pack" in session.output
             assert b"2. alpha [Skill]" in session.output
-            session.send(b"1\n")
-            answer(b"Add the previewed items?", b"y" if approve else b"\r", True)
+            assert b"Up/Down move" in session.output
+            target = root / "home/.config/opencode/skills/alpha/SKILL.md"
+            if approve:
+                session.send(b"\x1b[B")
+                session.until(b"> [ ] 1. z-review")
+                session.send(b" ")
+                session.until(b"> [x] 1. z-review")
+                session.output = b""
+                session.send(b"\x1b[C")
+                session.prompt(b"Which saved items")
+                session.menu_ready()
+                assert b"13. extra-11 [Skill]" in session.output
+                assert b"1 marked" in session.output
+                session.send(b"\x1b[B")
+                session.until(b"> [ ] 13. extra-11")
+                session.send(b" ")
+                session.until(b"> [x] 13. extra-11")
+                session.output = b""
+                session.send(b"\ry\r")  # Queued approval cannot cross the preview.
+            else:
+                session.send(b"why 2\r")
+                session.prompt(b"Which saved items")
+                session.until(b"Destination check: alpha")
+                session.menu_ready()
+                session.output = b""
+                session.send(b"1\n")
+            session.prompt(b"Add the previewed items?")
+            session.menu_ready()
+            assert not target.exists()
+            assert (root / "state/state.json").read_bytes() == before
+            session.output = b""
+            session.send(b"y" if approve else b"\r")
             if approve:
                 session.until(b"> [y] Add to all")
                 session.send(b"\r")
             session.finish(0)
-            target = root / "home/.config/opencode/skills/alpha/SKILL.md"
             assert target.exists() == approve
+            extra_target = target.parent.with_name("extra-11") / "SKILL.md"
+            assert extra_target.exists() == approve
+            assert not (extra_target.parent.with_name("extra-10") / "SKILL.md").exists()
             state = json.loads((root / "state/state.json").read_text())
             assert bool(state["pack_applications"]) == approve
             assert not state["trust"]
@@ -752,7 +801,7 @@ def bare_apply_pack(approve):
 
 bare_apply_pack(True)
 bare_apply_pack(False)
-print("PASS: bare interactive apply selects packs directly, keeps approval separate and restores terminal mode")
+print("PASS: arrow marks and typed commands select packs while approval stays separate")
 
 scan_arrow_navigation()
 scan_arrow_navigation(quit_from_group=True)

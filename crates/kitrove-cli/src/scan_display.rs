@@ -183,6 +183,74 @@ pub(crate) fn render(report: &ScanReport) -> String {
 }
 
 pub(crate) fn write_entry(out: &mut String, entry: &ScanEntry, show_status: bool) {
+    write_entry_heading(out, entry, show_status);
+    for finding in &entry.findings {
+        writeln!(out, "    {}", description(finding.code)).expect("string write");
+    }
+}
+
+pub(crate) fn write_review_entry(out: &mut String, entry: &ScanEntry, details: bool) {
+    write_entry_heading(out, entry, false);
+    writeln!(out, "    {}", review_guidance(entry)).expect("string write");
+    if details {
+        for finding in &entry.findings {
+            writeln!(out, "    [{}] {}", finding.code, finding.action).expect("string write");
+        }
+    }
+}
+
+fn review_guidance(entry: &ScanEntry) -> &'static str {
+    // Prefer actionable findings over generic capture or portability status.
+    let guidance = [
+        (
+            "skill.credential_artifact",
+            "Possible credential-related file. Review the skill folder locally before collecting a copy.",
+        ),
+        (
+            "capture.file_size_limit",
+            "A file is over the capture limit. Scan a smaller copy if you can omit that file.",
+        ),
+        (
+            "skill.frontmatter_invalid",
+            "Skill metadata could not be read. Check the YAML header above the skill instructions.",
+        ),
+        (
+            "skill.metadata_invalid",
+            "Skill metadata could not be read. Check the name and description in the YAML header.",
+        ),
+        (
+            "scan.layout_unsupported",
+            "Kitrove cannot collect this file as a skill from this location.",
+        ),
+        (
+            "claude.portable_projection_unavailable",
+            "Kitrove cannot collect this format. You can keep using it in Claude Code.",
+        ),
+    ];
+    for (code, message) in guidance {
+        if entry.findings.iter().any(|finding| finding.code == code) {
+            return message;
+        }
+    }
+
+    if entry.shadowed_by.is_some() {
+        return "Another copy takes precedence for this tool.";
+    }
+    match entry.classification {
+        ScanClassification::ConflictingDuplicate => {
+            "Multiple copies share this name. Choose the source you want when collecting."
+        }
+        ScanClassification::ManagedModified => {
+            "This Kitrove-managed copy changed locally. Compare it before replacing it."
+        }
+        ScanClassification::MissingManaged => {
+            "This Kitrove-managed copy is missing from the tool's folder."
+        }
+        _ => "Kitrove could not prepare this skill for collection. Show details for the finding.",
+    }
+}
+
+fn write_entry_heading(out: &mut String, entry: &ScanEntry, show_status: bool) {
     write!(
         out,
         "  {}  [{} / {:?}]",
@@ -195,9 +263,6 @@ pub(crate) fn write_entry(out: &mut String, entry: &ScanEntry, show_status: bool
         write!(out, "  {}", entry_status(entry)).expect("string write");
     }
     out.push('\n');
-    for finding in &entry.findings {
-        writeln!(out, "    {}", description(finding.code)).expect("string write");
-    }
 }
 
 fn entry_status(entry: &ScanEntry) -> &'static str {

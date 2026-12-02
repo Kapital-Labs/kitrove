@@ -15,7 +15,10 @@ offers **Choose a tool** after you collect skills.
    collected. This skips managed copies already up to date, items that need
    review, and packs. For any pack, filter or specific skill, open **Choose
    specific items or review a blocker**. Packs are listed first. Stable item
-   numbers carry across pages. `why N` shows the item's description and details.
+   numbers carry across pages. In a supported terminal, use Up and Down to
+   move and Left and Right to change pages. Space marks items across pages.
+   Enter previews the marked items or the highlighted item. You can also type a
+   number list. `why N` shows the item's description and details.
 
    Use the action beside a skill to see what you can do next:
 

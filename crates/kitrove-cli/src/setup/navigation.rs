@@ -111,25 +111,30 @@ fn choose_menu(
 }
 
 fn supports_arrows(choices: &[(u8, impl AsRef<str>)]) -> bool {
-    // Native Windows and terminals with limited space can use the numbered prompt.
+    inline_columns(choices.len() + 5).is_some_and(|columns| {
+        choices
+            .iter()
+            .all(|(_, label)| label.as_ref().len() + 8 < columns)
+    })
+}
+
+pub(super) fn inline_columns(required_rows: usize) -> Option<usize> {
+    // Native Windows and limited terminals keep their line-based prompts.
     #[cfg(unix)]
     {
-        io::stdin().is_terminal()
+        if io::stdin().is_terminal()
             && io::stdout().is_terminal()
             && presentation::enabled(true, false, std::env::var("TERM").ok().as_deref())
-            && rustix::termios::tcgetwinsize(io::stdout()).is_ok_and(|size| {
-                size.ws_col >= 70
-                    && usize::from(size.ws_row) >= choices.len() + 5
-                    && choices
-                        .iter()
-                        .all(|(_, label)| label.as_ref().len() + 8 < usize::from(size.ws_col))
-            })
+        {
+            let size = rustix::termios::tcgetwinsize(io::stdout()).ok()?;
+            let columns = usize::from(size.ws_col);
+            if columns >= 70 && usize::from(size.ws_row) >= required_rows {
+                return Some(columns);
+            }
+        }
     }
-    #[cfg(not(unix))]
-    {
-        let _ = choices;
-        false
-    }
+    let _ = required_rows;
+    None
 }
 
 fn row(key: u8, label: &str, selected: bool) -> String {
@@ -186,41 +191,28 @@ enum Event {
 }
 
 #[cfg(any(unix, test))]
+pub(super) enum Key {
+    Up,
+    Down,
+    Left,
+    Right,
+    Enter,
+    Byte(u8),
+}
+
+#[cfg(any(unix, test))]
 fn read_event(
     input: &mut dyn BufRead,
     keys: &[u8],
-    mut timed: impl FnMut(bool) -> io::Result<()>,
+    timed: impl FnMut(bool) -> io::Result<()>,
 ) -> Result<Event, CliError> {
-    let mut queued = 0;
-    let mut next = |input: &mut dyn BufRead| -> Result<u8, CliError> {
-        let bytes = input.fill_buf().map_err(|_| io_error())?;
-        let byte = bytes.first().copied().ok_or_else(cancelled)?;
-        queued = bytes.len() - 1;
-        input.consume(1);
-        Ok(byte)
-    };
-    let first = next(input)?;
-    let event = match first {
-        27 => {
-            // At most two continuation reads, each with the native 100ms timer.
-            timed(true).map_err(|_| io_error())?;
-            let decoded = (|| {
-                let prefix = next(input)?;
-                if !matches!(prefix, b'[' | b'O') {
-                    return Err(cancelled());
-                }
-                match next(input)? {
-                    b'A' => Ok(Event::Up),
-                    b'B' => Ok(Event::Down),
-                    _ => Err(cancelled()),
-                }
-            })();
-            timed(false).map_err(|_| io_error())?;
-            decoded
-        }
-        b'\r' | b'\n' => Ok(Event::Enter),
-        3 | 4 => Err(cancelled()),
-        key => {
+    let (key, queued) = read_key(input, timed)?;
+    let event = match key {
+        Key::Up => Ok(Event::Up),
+        Key::Down => Ok(Event::Down),
+        Key::Left | Key::Right => Err(cancelled()),
+        Key::Enter => Ok(Event::Enter),
+        Key::Byte(key) => {
             let key = key.to_ascii_lowercase();
             match keys.iter().position(|candidate| *candidate == key) {
                 Some(index) => Ok(Event::Shortcut(index)),
@@ -229,11 +221,55 @@ fn read_event(
             }
         }
     };
-    // Drop buffered input whenever the menu exits, including on a shortcut.
     if matches!(event, Ok(Event::Enter | Event::Shortcut(_)) | Err(_)) {
         input.consume(queued);
     }
     event
+}
+
+#[cfg(any(unix, test))]
+pub(super) fn read_key(
+    input: &mut dyn BufRead,
+    mut timed: impl FnMut(bool) -> io::Result<()>,
+) -> Result<(Key, usize), CliError> {
+    let mut queued = 0;
+    let mut next = |input: &mut dyn BufRead| -> Result<u8, CliError> {
+        let bytes = input.fill_buf().map_err(|_| io_error())?;
+        let byte = bytes.first().copied().ok_or_else(cancelled)?;
+        queued = bytes.len() - 1;
+        input.consume(1);
+        Ok(byte)
+    };
+    let result = (|| {
+        match next(input)? {
+            27 => {
+                // At most two continuation reads, each with the native 100ms timer.
+                timed(true).map_err(|_| io_error())?;
+                let decoded = (|| {
+                    let prefix = next(input)?;
+                    if !matches!(prefix, b'[' | b'O') {
+                        return Err(cancelled());
+                    }
+                    match next(input)? {
+                        b'A' => Ok(Key::Up),
+                        b'B' => Ok(Key::Down),
+                        b'C' => Ok(Key::Right),
+                        b'D' => Ok(Key::Left),
+                        _ => Err(cancelled()),
+                    }
+                })();
+                timed(false).map_err(|_| io_error())?;
+                decoded
+            }
+            b'\r' | b'\n' => Ok(Key::Enter),
+            3 | 4 => Err(cancelled()),
+            byte => Ok(Key::Byte(byte)),
+        }
+    })();
+    if result.is_err() {
+        input.consume(queued);
+    }
+    result.map(|key| (key, queued))
 }
 
 #[cfg(test)]

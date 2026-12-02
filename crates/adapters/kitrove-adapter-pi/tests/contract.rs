@@ -232,6 +232,62 @@ fn native_and_compatibility_roots_enforce_direct_and_grouping_positions() {
 }
 
 #[test]
+fn pi_lists_directory_skills_once_with_their_supporting_files() {
+    let temp = tempdir();
+    let home = temp.path().join("home");
+    let working = temp.path().join("working");
+    fs::create_dir_all(&working).unwrap();
+    for (folder, name) in [
+        (".pi/agent/skills", "native-skill"),
+        (".agents/skills", "shared-skill"),
+    ] {
+        let root = home.join(folder);
+        let body = valid_skill(name, "Skill with supporting files.");
+        write_directory_skill(&root, name, &body);
+        let references = root.join(name).join("references");
+        fs::create_dir_all(&references).unwrap();
+        fs::write(references.join("CORE.md"), "# Reference material\n").unwrap();
+        fs::write(
+            references.join("OPTIONAL.md"),
+            valid_skill("example-text", "Example Markdown in a reference."),
+        )
+        .unwrap();
+    }
+
+    let scan_request = request(
+        &temp,
+        working,
+        ProjectBoundary::NoRepository,
+        ScopeSelection::User,
+        vec![],
+        BTreeMap::new(),
+    );
+    let policy = PiObservationPolicy::new();
+    let engine = test_engine(&policy);
+    let report = engine.scan(&scan_request).unwrap();
+    assert_eq!(report.entries.len(), 2, "{:?}", report.entries);
+    for name in ["native-skill", "shared-skill"] {
+        let entry = entry_for_native_id(&report, name);
+        assert_eq!(entry.layout, Some(SkillSourceLayout::Directory));
+        assert_eq!(entry.classification, ScanClassification::Unmanaged);
+        assert!(entry.portable_hash.is_some());
+    }
+
+    fs::write(
+        home.join(".pi/agent/skills/native-skill/references/CORE.md"),
+        "# Updated reference material\n",
+    )
+    .unwrap();
+    let refreshed = engine.scan(&scan_request).unwrap();
+    assert_eq!(refreshed.entries.len(), 2);
+    let old = entry_for_native_id(&report, "native-skill");
+    let new = entry_for_native_id(&refreshed, "native-skill");
+    assert_ne!(old.exact_source_hash, new.exact_source_hash);
+    assert_ne!(old.portable_hash, new.portable_hash);
+    assert!(new.portable_hash.is_some());
+}
+
+#[test]
 fn standalone_hint_accepts_only_exact_lf_or_crlf_opening_delimiters() {
     let temp = tempdir();
     let home = temp.path().join("home");

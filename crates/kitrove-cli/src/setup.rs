@@ -28,6 +28,7 @@ mod collection_status;
 mod drift_review;
 mod initialization;
 mod inventory;
+mod item_picker;
 mod menu_input;
 mod navigation;
 mod presentation;

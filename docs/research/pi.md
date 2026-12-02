@@ -127,7 +127,7 @@ portable MCP destination. ADR-0032 therefore keeps Pi MCP adoption and materiali
 - Project trust remains local evidence and scan never changes it.
 - Container/name mismatch is accepted with portable-loss evidence.
 - Ambiguous first-found order yields a duplicate conflict in classified mode.
-- Unsupported standalone positions stay visible as `scan.layout_unsupported`.
+- A directory with a regular `SKILL.md` is one skill. Its supporting files stay in the bundle and are not listed as separate skills. Outside these directories, unsupported standalone positions stay visible as `scan.layout_unsupported`.
 - Inspection performs no write, process spawn, network request, package load, or symlink follow.
 
 ## Phase 3 agent evidence

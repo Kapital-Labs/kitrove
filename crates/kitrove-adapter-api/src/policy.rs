@@ -443,6 +443,12 @@ pub trait HarnessObservationPolicy: Send + Sync {
         Ok(vec![])
     }
 
+    /// Whether discovery can find separate skills inside a directory with a regular SKILL.md.
+    /// Capture still inspects the files belonging to the enclosing skill.
+    fn recurse_into_skill_directories(&self) -> bool {
+        true
+    }
+
     fn classify_locator(
         &self,
         locator: &CandidateLocator,

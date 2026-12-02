@@ -2,6 +2,14 @@
 
 Notable changes to Kitrove are recorded here.
 
+## 0.1.4
+
+- Navigate the Skills and packs picker with the arrow keys. Mark items across
+  pages with Space, then press Enter to preview them.
+- Show a plain-language reason for each scan item needing review. Use `d` to
+  show technical details for that page.
+- List each Pi skill bundle once. Supporting files stay with the skill.
+
 ## 0.1.3
 
 - Keep collecting skills when an optional administrator folder was skipped.

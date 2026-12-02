@@ -353,6 +353,7 @@ fn choose_items<R: PromptInput, W: Write>(
         .collect();
     let mut start = 0;
     let mut filter = String::new();
+    let mut marked = BTreeSet::new();
     loop {
         let shown: Vec<_> = ids
             .iter()
@@ -407,6 +408,7 @@ fn choose_items<R: PromptInput, W: Write>(
             .map(|(count, label)| format!("{count} {label}"))
             .collect();
         dialog.say(&format!("This page: {}", summary.join(" · ")))?;
+        let mut rows = Vec::with_capacity(checks.len());
         for (&(index, id), readiness) in shown[start..end].iter().zip(&checks) {
             let kind = if let Some(pack) = manifest.packs.get(id) {
                 format!(
@@ -430,27 +432,44 @@ fn choose_items<R: PromptInput, W: Write>(
             } else {
                 String::new()
             };
-            dialog.say(&format!(
-                "  {}. {} [{}]{} · {}{action}",
+            rows.push((
                 index + 1,
-                safe(id.as_str()),
-                kind,
-                if suggested.contains(id) {
-                    " · just collected"
-                } else {
-                    ""
-                },
-                readiness.label()
-            ))?;
+                format!(
+                    "{} [{}]{} · {}{action}",
+                    safe(id.as_str()),
+                    kind,
+                    if suggested.contains(id) {
+                        " · just collected"
+                    } else {
+                        ""
+                    },
+                    readiness.label()
+                ),
+            ));
         }
-        let prompt = "Which saved items would you like to add?\nready        Preview skills ready to add or update\n1,4,7        Preview specific items\ncompare N    See what changed\nhelp         All selection commands\nEnter        Skip adding items\nq            Quit";
+        let prompt = concat!(
+            "ready        Preview skills ready to add or update\n",
+            "1,4,7        Preview specific items\n",
+            "compare N    See what changed\n",
+            "help         All selection commands\n",
+            "Enter        Skip adding items\n",
+            "q            Quit"
+        );
         let paging = match (start > 0, end < shown.len()) {
             (true, true) => "\nnext/back    Browse pages",
             (false, true) => "\nnext         Next page",
             (true, false) => "\nback         Previous page",
             (false, false) => "",
         };
-        let mut response = dialog.ask(&format!("{prompt}{paging}"))?;
+        let mut response =
+            if let Some(answer) = super::item_picker::pick(dialog, &rows, &mut marked)? {
+                answer
+            } else {
+                for (number, label) in &rows {
+                    dialog.say(&format!("  {number}. {label}"))?;
+                }
+                dialog.ask(&format!("{}\n{prompt}{paging}", super::item_picker::TITLE))?
+            };
         while matches!(response.as_str(), "help" | "?") {
             response = dialog.ask(
                 "Selection help\nready        Preview ready skills across matching pages\n             Already-current skills, packs and blocked items are left out.\n1,4,7        Preview items by their listed numbers\nall          Preview all matching items if every item passes its checks\nall,-3,-8    All matching items except 3 and 8\n/word        Filter names (/ clears the filter)\nnext/back    Browse pages without changing item numbers\nreview N     Review a skill's scripts\ncompare N    See which copy changed since placement\ndiff N       Show changed skill text (local terminal only)\nwhy N        Explain an item's status\nn            Skip\nq            Quit",
@@ -464,6 +483,7 @@ fn choose_items<R: PromptInput, W: Write>(
             }
             "back" => start = start.saturating_sub(PAGE_SIZE),
             "" | "n" => return Ok(ItemSelection::default()),
+            "q" => return Err(cancelled()),
             "ready" => {
                 let ready = ready_items(
                     dialog,
@@ -546,6 +566,7 @@ fn choose_items<R: PromptInput, W: Write>(
             }
             value if value.starts_with('/') => {
                 filter = value[1..].to_owned();
+                marked.clear();
                 start = 0;
             }
             value => match selection(value, ids.len()) {
