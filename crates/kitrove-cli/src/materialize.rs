@@ -42,8 +42,19 @@ use crate::version_probe::MaterializationVersionProbes;
 const MAX_CONTROL_BYTES: usize = 32 * 1024 * 1024;
 
 pub(crate) fn run_plan(arguments: MaterializeArgs) -> Result<CompletedCommand, CliError> {
+    plan(arguments, false)
+}
+
+pub(crate) fn run_guided_plan(arguments: MaterializeArgs) -> Result<CompletedCommand, CliError> {
+    plan(arguments, true)
+}
+
+fn plan(
+    arguments: MaterializeArgs,
+    share_skill_folders: bool,
+) -> Result<CompletedCommand, CliError> {
     let json = arguments.json;
-    let planned = build_plans(&arguments)?;
+    let planned = build_plans(&arguments, share_skill_folders)?;
     let batch = build_atomic_batch(&planned)?;
     Ok(CompletedCommand {
         output: render_plans(&planned, &batch, json)?,
@@ -52,6 +63,7 @@ pub(crate) fn run_plan(arguments: MaterializeArgs) -> Result<CompletedCommand, C
 }
 
 mod approval;
+pub(crate) use approval::run_guided_apply;
 pub(crate) use approval::{run_apply, run_confirmed_apply};
 
 #[derive(Clone)]
@@ -92,6 +104,13 @@ struct PlannedItem {
     plan: MaterializationPlan,
 }
 
+#[derive(PartialEq, Eq)]
+struct SharedSkillPlacement {
+    asset_id: AssetId,
+    target: HarnessId,
+    destination: String,
+}
+
 struct PlannedMaterialization {
     manifest: EnvironmentManifest,
     items: Vec<PlannedItem>,
@@ -104,6 +123,7 @@ struct PlannedMaterialization {
     independently_selected_assets: BTreeSet<AssetId>,
     targets: BTreeSet<HarnessId>,
     scope: HarnessScope,
+    shared_skills: Vec<SharedSkillPlacement>,
 }
 
 struct MaterializationSelection {
@@ -165,7 +185,10 @@ impl PlanContext<'_> {
     }
 }
 
-fn build_plans(arguments: &MaterializeArgs) -> Result<PlannedMaterialization, CliError> {
+fn build_plans(
+    arguments: &MaterializeArgs,
+    share_skill_folders: bool,
+) -> Result<PlannedMaterialization, CliError> {
     let environment_root = resolve_required_environment_root(arguments.environment.as_deref())?;
     let state_root = resolve_required_state_root()?;
     let manifest_text = read_portable_text(&environment_root, "kitrove.toml", MAX_CONTROL_BYTES)?
@@ -206,7 +229,8 @@ fn build_plans(arguments: &MaterializeArgs) -> Result<PlannedMaterialization, Cl
         selection.independently_selected_assets.clone()
     };
     let targets = select_targets(&selection.targets, &local_state)?;
-    let selected_targets = targets.iter().cloned().collect::<BTreeSet<_>>();
+    let mut selected_targets = targets.iter().cloned().collect::<BTreeSet<_>>();
+    let share_skill_folders = share_skill_folders && targets.len() > 1;
     let (needs_pi_extension, needs_opencode_v2) = required_version_probes(
         &manifest,
         &asset_ids.iter().map(|id| (*id).clone()).collect(),
@@ -258,9 +282,12 @@ fn build_plans(arguments: &MaterializeArgs) -> Result<PlannedMaterialization, Cl
         pi_project_trust: pi_project_trust.as_ref(),
     };
     let mut items = Vec::new();
+    let mut shared_skills = Vec::new();
+    let mut placement_targets = BTreeSet::new();
     let mut instruction_projections = Vec::new();
     let mut mcp_projections = Vec::new();
     for asset_id in asset_ids {
+        let start = items.len();
         let asset = &manifest.assets[asset_id];
         for target in &targets {
             if asset.kind == AssetKind::Extension && target != &HarnessId::Pi {
@@ -299,6 +326,25 @@ fn build_plans(arguments: &MaterializeArgs) -> Result<PlannedMaterialization, Cl
             };
             items.push(PlannedItem { plan });
         }
+        if share_skill_folders && asset.kind == AssetKind::Skill {
+            skip_shared_skill_copies(&mut items, start, &mut shared_skills);
+            placement_targets.extend(items[start..].iter().filter_map(|item| match &item.plan {
+                MaterializationPlan::Skill(plan) => Some(plan.harness().clone()),
+                _ => None,
+            }));
+        } else if share_skill_folders {
+            placement_targets.extend(
+                targets
+                    .iter()
+                    .filter(|target| {
+                        asset.kind != AssetKind::Extension || **target == HarnessId::Pi
+                    })
+                    .cloned(),
+            );
+        }
+    }
+    if !shared_skills.is_empty() {
+        selected_targets = placement_targets;
     }
     let instructions = if instruction_projections.is_empty() {
         None
@@ -346,7 +392,63 @@ fn build_plans(arguments: &MaterializeArgs) -> Result<PlannedMaterialization, Cl
         independently_selected_assets,
         targets: selected_targets,
         scope: arguments.scope,
+        shared_skills,
     })
+}
+
+fn skip_shared_skill_copies(
+    items: &mut Vec<PlannedItem>,
+    start: usize,
+    shared_skills: &mut Vec<SharedSkillPlacement>,
+) {
+    // The caller has already planned every target, including all compatibility, trust,
+    // destination, and receipt checks. A kept provider is part of the same atomic batch.
+    let mut staged = items.split_off(start);
+    let providers = staged
+        .iter()
+        .filter_map(|item| match &item.plan {
+            MaterializationPlan::Skill(plan) => {
+                let root = plan.relative_destination().as_str().rsplit_once('/')?.0;
+                match (plan.harness(), root) {
+                    (HarnessId::Codex, ".agents/skills")
+                    | (HarnessId::Claude, ".claude/skills") => Some((
+                        plan.harness().clone(),
+                        plan.rendered().rendered_hash().clone(),
+                        plan.destination().as_str().to_owned(),
+                    )),
+                    _ => None,
+                }
+            }
+            _ => None,
+        })
+        .collect::<Vec<_>>();
+    staged.retain(|item| {
+        let MaterializationPlan::Skill(plan) = &item.plan else {
+            return true;
+        };
+        if plan.disposition() != ApplyDisposition::Install {
+            return true;
+        }
+        let provider = providers.iter().find(|(tool, hash, _)| {
+            hash == plan.rendered().rendered_hash()
+                && matches!(
+                    (tool, plan.harness()),
+                    (HarnessId::Codex, HarnessId::Pi)
+                        | (HarnessId::Codex | HarnessId::Claude, HarnessId::OpenCode)
+                )
+        });
+        if let Some((_, _, destination)) = provider {
+            shared_skills.push(SharedSkillPlacement {
+                asset_id: plan.asset_id().clone(),
+                target: plan.harness().clone(),
+                destination: destination.clone(),
+            });
+            false
+        } else {
+            true
+        }
+    });
+    items.extend(staged);
 }
 
 fn resolve_materialization_selection(
@@ -754,6 +856,12 @@ fn render_plans(
                 "selected_packs".to_owned(),
                 json!(pack_revision_values(&planned.pack_selections)),
             );
+            if !planned.shared_skills.is_empty() {
+                object.insert(
+                    "shared_skills".to_owned(),
+                    shared_skill_values(&planned.shared_skills),
+                );
+            }
             return json_line(value);
         }
         let mut output = format!("atomic batch: {}\n", batch.digest());
@@ -777,7 +885,7 @@ fn render_plans(
         if let Some(mcp) = &planned.mcp {
             items.extend(mcp_plan_values(mcp));
         }
-        return json_line(json!({
+        let mut value = json!({
             "schema_version": 1,
             "operation": "apply_batch",
             "phase": "planned",
@@ -786,7 +894,11 @@ fn render_plans(
             "active_profile": batch.active_profile().map(ProfileId::as_str),
             "selected_packs": pack_revision_values(&planned.pack_selections),
             "items": items,
-        }));
+        });
+        if !planned.shared_skills.is_empty() {
+            value["shared_skills"] = shared_skill_values(&planned.shared_skills);
+        }
+        return json_line(value);
     }
     let mut output = format!(
         "atomic materialization batch: {} items\nbatch: {}\nsemantics: all targets and machine state commit or recover together\n",
@@ -804,6 +916,21 @@ fn render_plans(
         output.push_str(&render_mcp_plans(mcp));
     }
     Ok(output)
+}
+
+fn shared_skill_values(placements: &[SharedSkillPlacement]) -> serde_json::Value {
+    serde_json::Value::Array(
+        placements
+            .iter()
+            .map(|placement| {
+                json!({
+                    "asset_id": placement.asset_id.as_str(),
+                    "target": placement.target.as_str(),
+                    "destination": placement.destination,
+                })
+            })
+            .collect(),
+    )
 }
 
 fn pack_revision_values(selections: &[PackApplicationSelection]) -> Vec<serde_json::Value> {

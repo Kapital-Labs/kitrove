@@ -56,7 +56,7 @@ pub(super) fn inspect(
         environment: Some(root.to_owned()),
         json: true,
     };
-    match crate::materialize::run_plan(one) {
+    match crate::materialize::run_guided_plan(one) {
         Err(error) => Readiness::NeedsReview(error),
         Ok(plan) => classify(&plan.output).unwrap_or_else(Readiness::NeedsReview),
     }

@@ -35,7 +35,7 @@ use crate::scan::{
 const MAX_CONTROL_BYTES: usize = 32 * 1024 * 1024;
 
 mod approval;
-pub(crate) use approval::{run_pack_remove, run_remove};
+pub(crate) use approval::{preview_exact_skill_removal, run_pack_remove, run_remove};
 
 struct PlannedRemoval {
     batch: AtomicApplyBatchPlan,

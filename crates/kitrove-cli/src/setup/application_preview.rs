@@ -77,6 +77,11 @@ pub(super) fn confirm<R: PromptInput, W: Write>(
 ) -> Result<bool, CliError> {
     let value: Value = serde_json::from_str(encoded).map_err(|_| io_error())?;
     let items = plan_items(&value);
+    let shared = value["shared_skills"].as_array();
+    let current = items
+        .iter()
+        .filter(|item| item["disposition"] == "no_op")
+        .count();
     // Connection effects stay visible even if their document is on a later page.
     let mut removals = 0;
     for item in &items {
@@ -102,6 +107,22 @@ pub(super) fn confirm<R: PromptInput, W: Write>(
     loop {
         let end = (start + 12).min(items.len());
         dialog.heading("Add to tools — preview (no writes)")?;
+        if let Some(shared) = shared {
+            let noun = if shared.len() == 1 { "copy" } else { "copies" };
+            dialog.say(&format!(
+                "{} extra {noun} skipped · the selected tools can discover these skills in a shared folder",
+                shared.len(),
+            ))?;
+            dialog.hint("Use Full plan details to see where each shared copy will live. Tool settings can affect discovery.")?;
+        }
+        if current > 0 {
+            let noun = if current == 1 {
+                "destination"
+            } else {
+                "destinations"
+            };
+            dialog.say(&format!("{current} {noun} already current"))?;
+        }
         dialog.say(&format!(
             "{} destinations · showing {}–{end}",
             items.len(),
@@ -201,7 +222,7 @@ pub(super) fn discovery<R: PromptInput, W: Write>(
         dialog.warning(&format!(
             "Found {observed} selected {noun} with the same name in tool search folders. The tool chooses which copy loads."
         ))?;
-        if args.targets.contains(&HarnessId::OpenCode) {
+        if args.targets.len() == 1 && args.targets.contains(&HarnessId::OpenCode) {
             dialog.hint("OpenCode may already discover Claude and shared skills. Adding additional managed copies in the OpenCode destination creates separate definitions; matching IDs may override the existing ones.")?;
         }
         dialog.hint(

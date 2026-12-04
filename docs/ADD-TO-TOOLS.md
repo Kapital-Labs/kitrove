@@ -100,15 +100,31 @@ chosen destination; this table does not authorize writes to a different root.
 | Pi | `~/.pi/agent/skills` | `.pi/skills` | Pi also searches shared `.agents/skills`; project trust may affect loading. |
 | OpenCode | `~/.config/opencode/skills` | `.opencode/skills` | Also searches Claude/shared compatibility folders; another definition or explicit configuration can override a name. |
 
-The preview warns about observed same-name copies in the selected tools' search
-locations. A name match proves neither matching contents nor Kitrove ownership.
-An OpenCode destination copy can override a copy discovered through Claude or
-shared folders; it is an additional managed copy, not required merely for discovery.
-Choosing a destination controls where files go, not which tools exclusively see
-them. Observation is not proof that a tool loaded the skill: settings, permissions,
-project context, precedence and trust can affect availability. Setup does not
-change those settings or launch the tool to check. Start or refresh the tool and
-inspect its skills after adding files.
+When you choose multiple tools in the guided menu for skills, Kitrove skips a
+new native Pi or OpenCode copy if another selected tool places the same files
+in a folder that tool searches at the same scope. The preview counts these
+skips and shows their shared paths under **Full plan details**. Existing managed
+copies keep their placements. The ready shortcut lists other reasons it left
+items out, including compatibility, local edits and script review.
+With all four tools selected, Claude Code and Codex still need their own
+folders. OpenCode can see both and uses its own precedence to resolve the ID.
+
+If a tool reports a collision, run `kitrove scan` and choose **Review
+duplicate skills**. Pass `--environment <path>` if you keep your collection
+outside the default location and are scanning from another folder.
+The review groups copies by tool and skill name and shows
+whether the entire captured bundles match. When an unchanged, Kitrove-managed
+Pi or OpenCode copy for all projects matches a copy in a shared user folder,
+scan can preview removing the managed copy. The saved skill and shared copy
+stay in place. Pack-owned copies are managed through the pack. Copies with
+different contents, project copies and copies outside Kitrove's management
+can be inspected from the same menu.
+
+Settings, permissions, project context, precedence and trust can affect what
+loads. Start or refresh the tool and inspect its skills after adding or removing
+files. [Qwen Code](https://github.com/QwenLM/qwen-code/blob/main/docs/users/features/skills.md)
+can also discover skills in shared `.agents/skills` folders. The guided menu
+lists Kitrove's four dedicated integrations.
 
 Official discovery references reviewed November 17, 2026:
 [Claude](https://code.claude.com/docs/en/skills),

@@ -5,6 +5,7 @@ use kitrove_core::{PolicyRegistry, ScanClassification, ScanEntry, ScanReport};
 
 use super::{
     Dialog, PromptInput, cancelled, collection, default_collection, initialization, navigation,
+    skill_duplicates,
 };
 use crate::args::{CliError, ScanArgs};
 use crate::scan::{report_needs_attention, resolve_required_environment_root, scan_report};
@@ -21,11 +22,22 @@ pub(crate) fn browse_scan(
     registry: &PolicyRegistry,
 ) -> Result<u8, CliError> {
     let mut dialog = Dialog::terminal();
+    browse_scan_with(&mut dialog, initial, selection, registry)
+}
+
+fn browse_scan_with(
+    dialog: &mut Dialog<impl PromptInput, impl io::Write>,
+    initial: &ScanReport,
+    selection: &ScanArgs,
+    registry: &PolicyRegistry,
+) -> Result<u8, CliError> {
     let mut refreshed = None;
+    let mut cleaned = false;
     loop {
         let report = refreshed.as_ref().unwrap_or(initial);
+        let duplicates = skill_duplicates::groups(report);
         let status = if report_needs_attention(report) { 3 } else { 0 };
-        let action = match browse(&mut dialog, report) {
+        let action = match browse(dialog, report, &duplicates) {
             Ok(action) => action,
             Err(error) if error.code == cancelled().code => Action::Finish,
             Err(_) => return Err(terminal_error()),
@@ -36,14 +48,36 @@ pub(crate) fn browse_scan(
                 refreshed = Some(scan_report(selection.clone(), registry)?);
             }
             Action::Finish => {
-                dialog
-                    .say("No files changed.")
-                    .map_err(|_| terminal_error())?;
+                if !cleaned {
+                    dialog
+                        .say("No files changed.")
+                        .map_err(|_| terminal_error())?;
+                }
                 return Ok(status);
+            }
+            Action::CleanDuplicate(index) => {
+                match skill_duplicates::clean(dialog, &duplicates[index], selection, registry) {
+                    Ok(true) => {
+                        cleaned = true;
+                        dialog.success("Removed the managed duplicate. The shared copy and the saved skill remain.")?;
+                        refreshed = Some(scan_report(selection.clone(), registry)?);
+                    }
+                    Ok(false) => {}
+                    Err(error)
+                        if matches!(error.code, "scan.duplicate_changed" | "remove.plan_stale") =>
+                    {
+                        dialog.warning(&format!("{error} [{}]", error.code))?;
+                        refreshed = Some(scan_report(selection.clone(), registry)?);
+                    }
+                    Err(error) if error.code == "remove.duplicate_pack_owned" => {
+                        dialog.hint(&error.to_string())?;
+                    }
+                    Err(error) => return Err(error),
+                }
             }
             Action::Collect => {
                 dialog.hint("Add copies to your Kitrove collection. Your tool files stay in place; apply and sync are separate.")?;
-                match collect_scanned(&mut dialog, report, selection, registry) {
+                match collect_scanned(dialog, report, selection, registry) {
                     Ok(()) => dialog.hint("Collection step finished. Tool installation and sync require separate approvals.")?,
                     Err(error) => {
                         dialog.hint("Previously confirmed steps are retained. No later step ran.")?;
@@ -61,6 +95,7 @@ enum Action {
     Finish,
     Retry,
     Collect,
+    CleanDuplicate(usize),
 }
 
 fn collect_scanned(
@@ -95,6 +130,7 @@ fn terminal_error() -> CliError {
 fn browse(
     dialog: &mut Dialog<impl PromptInput, impl io::Write>,
     report: &ScanReport,
+    duplicates: &[skill_duplicates::DuplicateGroup<'_>],
 ) -> Result<Action, CliError> {
     let mut available = Vec::new();
     let mut review = Vec::new();
@@ -159,6 +195,12 @@ fn browse(
     if can_collect {
         choices.push(collect_action.clone());
     }
+    if !duplicates.is_empty() {
+        choices.push((
+            b'c',
+            format!("Review duplicate skills ({})", duplicates.len()),
+        ));
+    }
     if !issues.is_empty() {
         choices.push((b'i', format!("{issue_action} ({})", issues.len())));
     }
@@ -177,6 +219,11 @@ fn browse(
             b'q' => return Ok(Action::Finish),
             b'a' => return Ok(Action::Collect),
             b'r' => return Ok(Action::Retry),
+            b'c' => {
+                if let Some(index) = skill_duplicates::review(dialog, duplicates)? {
+                    return Ok(Action::CleanDuplicate(index));
+                }
+            }
             b'i' => {
                 dialog.heading(issue_heading)?;
                 for entry in &issues {
@@ -274,5 +321,45 @@ fn browse_group(
             b'q' => return Err(cancelled()),
             _ => return Ok(false),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use kitrove_adapter_api::ScopeSelection;
+    use kitrove_model::HarnessId;
+
+    #[test]
+    #[ignore = "invoked by isolated parent fixtures"]
+    fn duplicate_scan_child() {
+        std::env::set_current_dir(std::env::var_os("HOME").unwrap()).unwrap();
+        let mut selection = ScanArgs {
+            harnesses: [HarnessId::Pi].into_iter().collect(),
+            scope: ScopeSelection::All,
+            project_root: None,
+            roots: Vec::new(),
+            environment: None,
+            json: false,
+            verbose: false,
+        };
+        crate::scan::select_default_scan_collection(&mut selection);
+        assert_eq!(
+            selection.environment,
+            std::env::current_dir()
+                .ok()
+                .map(|home| home.join("Kitrove"))
+        );
+        let registry = crate::tier_one_registry();
+        let report = scan_report(selection.clone(), &registry).unwrap();
+        let mut dialog = Dialog {
+            input: io::Cursor::new(std::env::var("KITROVE_TEST_SETUP_INPUT").unwrap()),
+            output: Vec::new(),
+            color: false,
+            terminal_input: false,
+        };
+        let result = browse_scan_with(&mut dialog, &report, &selection, &registry);
+        println!("{}", String::from_utf8(dialog.output).unwrap());
+        result.unwrap();
     }
 }

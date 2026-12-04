@@ -54,6 +54,116 @@ fn all_four_tools_choose_destination_first_and_install_skills_without_version_pr
 }
 
 #[test]
+fn guided_apply_uses_shared_folders_for_all_tools() {
+    for (scope, selection, anchor, claude, codex, pi, opencode) in [
+        (
+            "1",
+            "r",
+            "home",
+            ".claude/skills",
+            ".agents/skills",
+            ".pi/agent/skills",
+            ".config/opencode/skills",
+        ),
+        (
+            "2",
+            "s\n1",
+            "working",
+            ".claude/skills",
+            ".agents/skills",
+            ".pi/skills",
+            ".opencode/skills",
+        ),
+    ] {
+        let (_tmp, a) = prepared();
+        let project = if scope == "2" {
+            format!("{}\n", a.join(anchor).display())
+        } else {
+            String::new()
+        };
+        let output = script(
+            &a,
+            &format!("2\nm\nall\n{scope}\n{project}{selection}\ny\n5\n"),
+            true,
+            "",
+        );
+        assert!(output.contains("2 extra copies skipped"));
+        assert!(output.contains("2 destinations · showing 1–2"));
+        for kept in [claude, codex] {
+            assert!(a.join(anchor).join(kept).join("alpha/SKILL.md").is_file());
+        }
+        for skipped in [pi, opencode] {
+            assert!(!a.join(anchor).join(skipped).join("alpha").exists());
+        }
+    }
+}
+
+#[test]
+fn guided_apply_preserves_an_existing_managed_native_copy() {
+    let (_tmp, a) = prepared();
+    script(&a, "2\n3\n1\nr\ny\n5\n", true, "");
+    let native = a.join("home/.pi/agent/skills/alpha/SKILL.md");
+    let bytes = std::fs::read(&native).unwrap();
+    let output = script(&a, "2\nm\nall\n1\nr\ny\n5\n", true, "");
+    assert!(output.contains("1 extra copy skipped"));
+    assert!(output.contains("1 destination already current"));
+    assert_eq!(std::fs::read(&native).unwrap(), bytes);
+    assert!(a.join("home/.agents/skills/alpha/SKILL.md").is_file());
+    assert!(!a.join("home/.config/opencode/skills/alpha").exists());
+}
+
+#[test]
+fn scan_offers_to_remove_only_the_confirmed_identical_managed_copy() {
+    fn scan(a: &std::path::Path, input: &str) -> String {
+        super::tests::script_target(
+            a,
+            input,
+            true,
+            "",
+            "setup::inventory::tests::duplicate_scan_child",
+        )
+    }
+
+    let (_tmp, a) = prepared();
+    script(&a, "2\n3\n1\nr\ny\n5\n", true, "");
+    let native = a.join("home/.pi/agent/skills/alpha/SKILL.md");
+    let shared = a.join("home/.agents/skills/alpha/SKILL.md");
+    let bytes = std::fs::read(&native).unwrap();
+    let collection = a.join("home/Kitrove");
+    std::fs::rename(a.join("collection"), &collection).unwrap();
+    let manifest = std::fs::read(collection.join("kitrove.toml")).unwrap();
+    std::fs::create_dir_all(shared.parent().unwrap()).unwrap();
+    std::fs::write(&shared, &bytes).unwrap();
+
+    let skipped = scan(&a, "c\n1\nc\nn\nq\n");
+    assert!(skipped.contains("Review duplicate skills (1)"));
+    assert!(skipped.contains("Duplicate cleanup preview"), "{skipped}");
+    assert!(native.is_file());
+
+    let reference = shared.parent().unwrap().join("reference.md");
+    std::fs::write(&reference, "A different supporting file.").unwrap();
+    let different = scan(&a, "c\n1\nq\n");
+    assert!(different.contains("contents differ"));
+    assert!(!different.contains("Preview cleanup"));
+    assert_eq!(
+        std::fs::read(&reference).unwrap(),
+        b"A different supporting file."
+    );
+    std::fs::remove_file(&reference).unwrap();
+
+    let removed = scan(&a, "c\n1\nc\ny\nq\n");
+    assert!(removed.contains("Removed the managed duplicate"));
+    assert_eq!(removed.matches("Review duplicate skills (1)").count(), 1);
+    assert!(!removed.contains("No files changed."));
+    assert!(!native.exists());
+    assert_eq!(std::fs::read(&shared).unwrap(), bytes);
+    assert_eq!(
+        std::fs::read(collection.join("kitrove.toml")).unwrap(),
+        manifest
+    );
+}
+
+#[test]
 fn pi_ready_selection_skips_new_shared_names_but_allows_explicit_and_managed_placement() {
     let (_tmp, a) = prepared();
     let shared = a.join("home/.agents/skills/alpha/SKILL.md");
@@ -342,6 +452,7 @@ fn ready_shortcut_excludes_unmanaged_conflicts_without_touching_them() {
         output.contains("1 of 2 selected skills ready to add"),
         "{output}"
     );
+    assert!(output.contains("Left out of this preview · existing copy to compare (1)"));
     assert!(!output.contains("Skills and packs ·"), "{output}");
     assert!(output.contains("1 destination"), "{output}");
     assert!(
@@ -525,6 +636,32 @@ fn saved_pack_is_first_and_applies_all_members_with_one_preview() {
         !state["pack_applications"].as_object().unwrap().is_empty(),
         "{state}"
     );
+}
+
+#[test]
+fn guided_pack_keeps_ownership_of_the_shared_placements() {
+    let (_tmp, a) = prepared();
+    let pack = kitrove_core::plan_authored_pack_creation(
+        &super::tests::manifest(&a),
+        AssetId::parse("review-pack").unwrap(),
+        BTreeSet::from([AssetId::parse("alpha").unwrap()]),
+    )
+    .unwrap();
+    kitrove_core::commit_pack_creation(&pack, &a.join("collection"), CaptureLimits::default())
+        .unwrap();
+    let output = script(&a, "2\nm\nall\n1\ns\n1\ny\n5\n", true, "");
+    assert!(output.contains("2 extra copies skipped"));
+    let state = kitrove_model::LocalState::from_json(
+        &std::fs::read_to_string(a.join("state/state.json")).unwrap(),
+    )
+    .unwrap();
+    assert_eq!(state.pack_applications.len(), 1);
+    let claim = state.pack_applications.values().next().unwrap();
+    assert_eq!(
+        claim.targets,
+        BTreeSet::from([HarnessId::Claude, HarnessId::Codex])
+    );
+    assert_eq!(claim.receipts, state.receipts.keys().cloned().collect());
 }
 
 fn prepared_scripted_skill() -> (tempfile::TempDir, PathBuf) {

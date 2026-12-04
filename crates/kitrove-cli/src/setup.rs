@@ -32,6 +32,7 @@ mod item_picker;
 mod menu_input;
 mod navigation;
 mod presentation;
+mod skill_duplicates;
 mod storage;
 
 pub(crate) use inventory::browse_scan;
