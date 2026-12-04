@@ -6,9 +6,45 @@ use crate::args::{ApprovalMode, CliError, PackRemoveArgs, RemoveArgs};
 use crate::batch_recovery::{recover_pending_batch, require_no_pending_batch};
 use crate::portable::CompletedCommand;
 use kitrove_agent_skills::CaptureLimits;
-use kitrove_core::commit_atomic_apply_batch;
-use kitrove_model::ContentHash;
+use kitrove_core::{AtomicApplyItem, commit_atomic_apply_batch};
+use kitrove_model::{ContentHash, LocalState, ReceiptId};
 use std::path::Path;
+
+pub(crate) fn preview_exact_skill_removal(
+    arguments: &RemoveArgs,
+    receipt_id: &ReceiptId,
+    destination: &str,
+) -> Result<ContentHash, CliError> {
+    prepare(&ApprovalMode::Preview, arguments.environment.as_deref())?;
+    let removal = build_removal(arguments)?;
+    if let [AtomicApplyItem::Skill(plan)] = removal.batch.items()
+        && plan.receipt_id() == receipt_id
+        && plan.destination().as_str() == destination
+    {
+        let state =
+            LocalState::from_json(removal.batch.observed_local_state_text()).map_err(|_| {
+                CliError::new(
+                    "remove.local_state_invalid",
+                    "machine-local receipt authority is invalid",
+                )
+            })?;
+        if state
+            .pack_applications
+            .values()
+            .any(|claim| claim.receipts.contains(receipt_id))
+        {
+            return Err(CliError::new(
+                "remove.duplicate_pack_owned",
+                "this copy belongs to an installed pack; manage it through that pack",
+            ));
+        }
+        return Ok(removal.batch.digest().clone());
+    }
+    Err(CliError::new(
+        "remove.plan_stale",
+        "the removal plan does not match the copy found by scan",
+    ))
+}
 
 pub(crate) fn run_remove(
     arguments: RemoveArgs,

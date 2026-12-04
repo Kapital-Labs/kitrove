@@ -35,10 +35,13 @@ use kitrove_model::raw_parent_component;
 const MANIFEST_NAME: &str = "kitrove.toml";
 const STATE_NAME: &str = "state.json";
 
-pub(crate) fn run_scan(arguments: ScanArgs, registry: &PolicyRegistry) -> Result<u8, CliError> {
+pub(crate) fn run_scan(mut arguments: ScanArgs, registry: &PolicyRegistry) -> Result<u8, CliError> {
     let json = arguments.json;
     let verbose = arguments.verbose;
     let interactive = !json && !verbose && io::stdin().is_terminal() && io::stdout().is_terminal();
+    if interactive {
+        select_default_scan_collection(&mut arguments);
+    }
     let selection = interactive.then(|| arguments.clone());
     let report = scan_report(arguments, registry)?;
     let status = if report_needs_attention(&report) {
@@ -63,6 +66,21 @@ pub(crate) fn run_scan(arguments: ScanArgs, registry: &PolicyRegistry) -> Result
     };
     out!("{output}");
     Ok(status)
+}
+
+pub(crate) fn select_default_scan_collection(arguments: &mut ScanArgs) {
+    // A default collection lets the guided scan check which copies Kitrove owns.
+    // Explicit collections, KITROVE_ENV, and collections in the current tree take precedence.
+    if arguments.environment.is_none()
+        && resolve_required_environment_root(None)
+            .is_err_and(|error| error.code == "cli.environment_missing")
+        && let Ok(home) = resolve_inspection_home_root()
+    {
+        let default = home.join("Kitrove");
+        if std::fs::symlink_metadata(default.join(MANIFEST_NAME)).is_ok_and(|meta| meta.is_file()) {
+            arguments.environment = Some(default);
+        }
+    }
 }
 
 pub(crate) fn scan_report(

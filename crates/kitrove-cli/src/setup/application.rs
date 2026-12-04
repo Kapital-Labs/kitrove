@@ -624,6 +624,7 @@ fn ready_items<'a>(
     };
     let mut ready = Vec::new();
     let mut shared = 0;
+    let mut skipped = std::collections::BTreeMap::<&str, usize>::new();
     for id in ids {
         match inspect(root, manifest, id, args) {
             Readiness::Ready {
@@ -632,7 +633,22 @@ fn ready_items<'a>(
                 shared += 1;
             }
             Readiness::Ready { .. } => ready.push(id.clone()),
-            _ => {}
+            Readiness::Current => *skipped.entry("already current").or_default() += 1,
+            Readiness::NeedsReview(error) => {
+                let reason = match error.code {
+                    "apply.compatibility_blocked" => "incompatible with the selected tools",
+                    "apply.skill_trust_required" => "script review needed",
+                    "apply.destination_unmanaged" => "existing copy to compare",
+                    code if super::application_readiness::destination_changed(code) => {
+                        "edited tool copy"
+                    }
+                    _ => "needs attention",
+                };
+                *skipped.entry(reason).or_default() += 1;
+            }
+            Readiness::AfterSelection => {
+                *skipped.entry("individual selection needed").or_default() += 1;
+            }
         }
     }
     if shared > 0 {
@@ -640,6 +656,14 @@ fn ready_items<'a>(
         dialog.say(&format!(
             "Skipped {shared} {noun} with the same name in Pi's shared folders. Select an item by number to add a separate Pi copy."
         ))?;
+    }
+    if !skipped.is_empty() {
+        let summary = skipped
+            .iter()
+            .map(|(reason, count)| format!("{reason} ({count})"))
+            .collect::<Vec<_>>()
+            .join(" · ");
+        dialog.say(&format!("Left out of this preview · {summary}"))?;
     }
     Ok(ready)
 }
@@ -757,7 +781,7 @@ fn apply_with_preview<R: PromptInput, W: Write>(
     preview_offered: &mut bool,
 ) -> Result<crate::portable::CompletedCommand, CliError> {
     let targets = args.targets.clone();
-    crate::materialize::run_apply(args, |plan| {
+    crate::materialize::run_guided_apply(args, |plan| {
         *preview_offered = true;
         let decision = load_manifest(root).and_then(|current| {
             if &current != manifest {

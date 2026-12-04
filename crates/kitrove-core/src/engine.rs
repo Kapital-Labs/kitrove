@@ -103,9 +103,14 @@ impl AcceptedObservedCandidate {
     /// This keeps the local path private and grants no adoption or ownership authority.
     #[must_use]
     pub fn shares_captured_source(&self, other: &Self) -> bool {
+        self.location.scope == other.location.scope && self.shares_captured_path(other)
+    }
+
+    /// Whether two observations captured the same local path, including across scopes.
+    #[must_use]
+    pub fn shares_captured_path(&self, other: &Self) -> bool {
         self.normalized_destination.is_some()
             && self.normalized_destination == other.normalized_destination
-            && self.location.scope == other.location.scope
             && self.location.layout == other.location.layout
             && self.captured.exact_source_hash == other.captured.exact_source_hash
     }

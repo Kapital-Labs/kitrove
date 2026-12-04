@@ -2,6 +2,14 @@
 
 Notable changes to Kitrove are recorded here.
 
+## 0.1.5
+
+- Reuse a shared skill folder when placing the same new skill in several tools.
+  The Apply preview explains which copies it skips and why.
+- Review duplicate skills from `kitrove scan`. Compare whole bundles and
+  preview removing an unchanged Kitrove-managed copy when an identical shared
+  copy is available.
+
 ## 0.1.4
 
 - Navigate the Skills and packs picker with the arrow keys. Mark items across

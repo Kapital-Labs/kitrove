@@ -13,7 +13,8 @@ use super::{menu_input, presentation};
 use crate::args::CliError;
 
 const INLINE_MENU_HINT: &str = "Press a shortcut to select, or use Up/Down and Enter.";
-const APPROVAL_HINT: &str = "Use shortcuts or Up/Down. Press Enter on Add to approve.";
+const APPROVAL_HINT: &str =
+    "Highlight an action with a shortcut or Up/Down. Press Enter to approve.";
 
 pub(super) fn choose(
     dialog: &mut Dialog<impl PromptInput, impl Write>,

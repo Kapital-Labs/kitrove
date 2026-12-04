@@ -11,19 +11,27 @@ pub(crate) fn run_apply(
     arguments: MaterializeArgs,
     confirm: impl FnMut(&str) -> bool,
 ) -> Result<CompletedCommand, CliError> {
-    run_apply_with_approval(arguments, None, confirm)
+    run_apply_with_approval(arguments, None, false, confirm)
+}
+
+pub(crate) fn run_guided_apply(
+    arguments: MaterializeArgs,
+    confirm: impl FnMut(&str) -> bool,
+) -> Result<CompletedCommand, CliError> {
+    run_apply_with_approval(arguments, None, true, confirm)
 }
 
 pub(crate) fn run_confirmed_apply(
     arguments: MaterializeArgs,
     expected: &ContentHash,
 ) -> Result<CompletedCommand, CliError> {
-    run_apply_with_approval(arguments, Some(expected), |_| false)
+    run_apply_with_approval(arguments, Some(expected), false, |_| false)
 }
 
 fn run_apply_with_approval(
     arguments: MaterializeArgs,
     expected: Option<&ContentHash>,
+    share_skill_folders: bool,
     mut confirm: impl FnMut(&str) -> bool,
 ) -> Result<CompletedCommand, CliError> {
     let json = arguments.json;
@@ -32,7 +40,7 @@ fn run_apply_with_approval(
     } else {
         recover_pending_batch(arguments.environment.as_deref())?;
     }
-    let first = build_plans(&arguments)?;
+    let first = build_plans(&arguments, share_skill_folders)?;
     let first_batch = build_atomic_batch(&first)?;
     let plan_output = render_plans(&first, &first_batch, json)?;
     if let Some(expected) = expected {
@@ -53,10 +61,11 @@ fn run_apply_with_approval(
     } else {
         recover_pending_batch(arguments.environment.as_deref())?;
     }
-    let refreshed = build_plans(&arguments)?;
+    let refreshed = build_plans(&arguments, share_skill_folders)?;
     let refreshed_batch = build_atomic_batch(&refreshed)?;
     if refreshed_batch.digest() != first_batch.digest()
         || refreshed.pack_selections != first.pack_selections
+        || refreshed.shared_skills != first.shared_skills
     {
         return Err(CliError::new(
             "apply.plan_stale",
