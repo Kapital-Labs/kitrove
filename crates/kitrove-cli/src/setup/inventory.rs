@@ -344,11 +344,11 @@ mod tests {
             verbose: false,
         };
         crate::scan::select_default_scan_collection(&mut selection);
+        let selected = selection.environment.as_ref().unwrap();
+        let expected = std::env::current_dir().unwrap().join("Kitrove");
         assert_eq!(
-            selection.environment,
-            std::env::current_dir()
-                .ok()
-                .map(|home| home.join("Kitrove"))
+            std::fs::canonicalize(selected).unwrap(),
+            std::fs::canonicalize(expected).unwrap()
         );
         let registry = crate::tier_one_registry();
         let report = scan_report(selection.clone(), &registry).unwrap();
