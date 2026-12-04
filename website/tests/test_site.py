@@ -138,7 +138,7 @@ class SiteTests(unittest.TestCase):
         home = (ROOT / "index.html").read_text()
         visible = " ".join(" ".join(Page(ROOT / "index.html").text).split())
         self.assertIn("brew install --cask kapital-labs/tap/kitrove</code>", home)
-        self.assertIn("releases/tag/v0.1.4\"", home)
+        self.assertIn("releases/tag/v0.1.5\"", home)
         self.assertNotIn("v0.1.0-rc.4.1", home)
         self.assertIn("macOS · Apple Silicon", visible)
         for platform in ("Windows", "Linux"):
@@ -154,7 +154,7 @@ class SiteTests(unittest.TestCase):
             page = ROOT / relative
             source = page.read_text()
             visible = " ".join(" ".join(Page(page).text).split())
-            self.assertIn("0.1.4", visible)
+            self.assertIn("0.1.5", visible)
             self.assertIn("RC4.2", visible)
             self.assertIn("#ubuntu--apt", source)
             self.assertIn("#fedora--dnf", source)
@@ -165,21 +165,21 @@ class SiteTests(unittest.TestCase):
         self.assertIn("APT, DNF, and the separate WinGet submission are for RC4.2", docs)
         self.assertIn("quarantine and Gatekeeper enabled", docs)
         self.assertIn("authored packs", docs)
-        self.assertIn("Use the 0.1.4 guarded installer for a fresh destination", docs)
+        self.assertIn("Use the 0.1.5 guarded installer for a fresh destination", docs)
         self.assertIn("Binary rollback leaves collection data at its current state", docs)
         self.assertIn("new isolated collection", docs)
         self.assertIn("Keep legacy RC4.2 state separate", docs)
         self.assertIn("Cloud-provider sync is roadmap work", docs)
 
     def test_exact_release_links_and_verification_before_execution(self):
-        release = "https://github.com/Kapital-Labs/kitrove/releases/tag/v0.1.4"
-        versioned = "https://github.com/Kapital-Labs/kitrove/blob/v0.1.4/"
+        release = "https://github.com/Kapital-Labs/kitrove/releases/tag/v0.1.5"
+        versioned = "https://github.com/Kapital-Labs/kitrove/blob/v0.1.5/"
         for relative in ("index.html", "docs/index.html"):
             page = Page(ROOT / relative)
             self.assertIn(release, page.refs)
             self.assertNotIn(release + "-rc.5.24", page.refs)
             self.assertIn(versioned + "docs/INSTALLER.md", page.refs)
-            self.assertIn(versioned + "release/notes/v0.1.4.md", page.refs)
+            self.assertIn(versioned + "release/notes/v0.1.5.md", page.refs)
             visible = " ".join(" ".join(page.text).split())
             if relative == "index.html":
                 self.assertIn("Verify manual downloads before running them", visible)
