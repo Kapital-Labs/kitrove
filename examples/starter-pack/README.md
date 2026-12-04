@@ -7,7 +7,7 @@ examples under the [Kitrove license](../../LICENSE.md).
 
 ## 1. Set up the demo
 
-[Install and verify Kitrove 0.1.2](../../docs/GETTING-STARTED.md#install-kitrove-012).
+[Install and verify Kitrove](https://kitrove.dev/docs/#install).
 Use a POSIX shell on macOS or Linux. If you already have the Kitrove repository,
 open its root directory. Otherwise, get the example files with Git:
 
