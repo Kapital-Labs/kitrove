@@ -4,10 +4,10 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Move Claude Code Skills to OpenCode | Kitrove</title>
-    <meta name="description" content="Move a Claude Code skill to OpenCode with Kitrove. Preview the destination, keep the Claude Code source, and check for existing copies." />
+    <meta name="description" content="Use a Claude Code skill where OpenCode can find it, or create a separate OpenCode copy with Kitrove and compare later edits." />
     <link rel="canonical" href="https://kitrove.dev/guides/claude-code-to-opencode/" />
     <meta property="og:title" content="Move Claude Code Skills to OpenCode" />
-    <meta property="og:description" content="Move a Claude Code skill to OpenCode with Kitrove. Preview the destination, keep the Claude Code source, and check for existing copies." />
+    <meta property="og:description" content="Use a Claude Code skill where OpenCode can find it, or create a separate OpenCode copy with Kitrove and compare later edits." />
     <meta property="og:type" content="article" />
     <meta property="og:url" content="https://kitrove.dev/guides/claude-code-to-opencode/" />
     <link rel="icon" href="../../mark.svg" type="image/svg+xml" />
@@ -28,7 +28,8 @@
     <main id="main" class="shell docs-content guide">
       <a class="guide-back" href="../">← All guides</a>
       <article><h1>Move Claude Code skills to OpenCode</h1>
-        <p class="lede">Collect a skill from Claude Code, then use <code>kitrove apply</code> to preview adding it to OpenCode. Your Claude Code files stay in place.</p>
+        <p class="lede">OpenCode can read skills in <code>~/.claude/skills/</code> and a project’s <code>.claude/skills/</code>. If OpenCode lists your skill and you want both tools to use the same file, you can keep it there.</p>
+        <p>To keep a separate OpenCode copy, collect the Claude Code skill with Kitrove, then preview and approve its destination. Your Claude Code source stays in place. If you edit the OpenCode copy later, you can <a href="../compare-skill-copies/#which-copy-changed">see which copy changed</a>.</p>
         <p>These steps use Kitrove 0.1.5. <a href="../../docs/#install">Install Kitrove</a> and <a href="../../docs/#first-computer">create a collection</a> if you need one. Start with one text-only skill.</p>
 
         <h2>1. Collect a Claude Code skill</h2>
@@ -36,7 +37,6 @@
         <p>In the scan menu, choose <strong>Add skills to collection</strong>. Choose one skill, review the collection preview, and approve it. If Kitrove already collected an exact match, use the saved skill in the next step.</p>
 
         <h2>2. Add it to OpenCode</h2>
-        <p>First check whether OpenCode can already find the skill in your Claude Code folder. If it can, you can keep using that copy. The steps below create a separate OpenCode copy managed by Kitrove.</p>
         <pre><code>kitrove apply</code></pre>
         <ol>
           <li>Open the collection and choose <strong>OpenCode</strong>.</li>
@@ -45,7 +45,7 @@
         </ol>
         <p>For a standard macOS or Linux user setup, Kitrove previews a destination under <code>~/.config/opencode/skills/</code>. Check the exact path named in your preview, especially if you use custom directories. For a skill named <code>change-summary</code>, the default destination would contain:</p>
         <pre><code>~/.config/opencode/skills/change-summary/SKILL.md</code></pre>
-        <p>If a skill with the same name exists in another search folder, review the overlap warning in the preview. OpenCode’s search order can affect which copy it loads. Check the file Kitrove placed, then refresh OpenCode and check its skills list.</p>
+        <p>If a skill with the same name exists in another search folder, review the overlap warning in the preview. <a href="https://opencode.ai/docs/skills/">OpenCode’s search order</a> can affect which copy it loads. Check the file Kitrove placed, then refresh OpenCode and check its skills list.</p>
 
         <h2>What if OpenCode already has a copy?</h2>
         <p>Kitrove stops if the destination holds a copy it does not manage. Open the item list and type <code>compare N</code>, using that skill’s number, to see the placement history and whether the copies differ. Script-containing skills need a separate local review. Some tool-specific features require a different destination or a change to the skill.</p>

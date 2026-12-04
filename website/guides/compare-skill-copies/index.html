@@ -39,6 +39,17 @@
         </ol>
         <p>Comparison reads both copies. Applying an update still requires a separate preview and approval.</p>
 
+        <h2 id="which-copy-changed">How do I tell which copy of a skill changed?</h2>
+        <p>In this example, Kitrove 0.1.5 placed the starter pack’s <code>starter-change-summary</code> skill in an OpenCode folder. We added the instruction <q>Check the documentation links.</q> to the OpenCode copy of <code>SKILL.md</code>. This skill was item 2 in the list. Here are excerpts from the two commands.</p>
+        <pre><code>&gt; compare 2
+What changed? starter-change-summary (read-only)
+The tool copy changed. The saved skill is unchanged since placement.</code></pre>
+        <pre><code>&gt; diff 2
+Skill document excerpt between the first and last change (- tool copy, + saved skill)
+  | -
+  | - Check the documentation links.</code></pre>
+        <p>The minus sign marks a line present only in the tool copy. You can keep the instruction specific to OpenCode, or collect the edit as an update if you want it in your saved skill. Running the comparison leaves both copies in place.</p>
+
         <h2>Read the result</h2>
         <dl class="guide-results">
           <dt>The saved skill changed</dt>
