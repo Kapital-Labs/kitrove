@@ -17,6 +17,7 @@ macro_rules! outln {
 mod adapters;
 mod args;
 mod batch_recovery;
+mod dashboard;
 mod doctor;
 mod help;
 mod init;
@@ -182,6 +183,13 @@ fn run(arguments: impl IntoIterator<Item = OsString>) -> u8 {
                 out!("{}", completed.output);
                 return completed.status;
             }
+            Err(error) => {
+                report_error(json_errors, error.code, &error, 1);
+                return 1;
+            }
+        },
+        Command::Dashboard(arguments) => match dashboard::run(arguments) {
+            Ok(()) => (),
             Err(error) => {
                 report_error(json_errors, error.code, &error, 1);
                 return 1;

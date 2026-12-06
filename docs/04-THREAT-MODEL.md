@@ -34,6 +34,28 @@ Malicious publishers, compromised repositories, careless collaborators, accident
 
 ## Key threats and mitigations
 
+### Local dashboard
+
+ADR-0080 confines optional browser access to a foreground IPv4 loopback
+listener. A reviewed source pin binds its socket and response-stream code.
+Exact Host and same-origin writes plus an ephemeral session token protect local
+collection actions from unrelated websites. The browser receives text and
+embedded assets only, never interpolated HTML from skills. Bound request framing
+and avoid CORS, external resources, cookies or background service state.
+An authenticated request alone cannot approve a write. The matching current
+plan digest must also be explicitly confirmed, with existing rechecks at commit.
+Bulk placement rechecks the exact selected skills and what was excluded before
+invoking the existing atomic planner. Optional confirmed-action history uses a
+bounded, guarded machine-local file. It contains no raw output or write
+authority and is not part of the synchronized collection.
+Undo requires the recorded receipt fingerprint to match current state and an
+exact removal plan. Duplicate cleanup rechecks the matching shared copy and
+refuses edited or pack-owned managed copies. Known-source pack intake verifies
+the selected revision and objects through the existing backend. The browser
+cannot construct backends, collect Git credentials, or grant executable trust.
+Do not share the session address. This is not isolation from software with
+control of the local browser or user account.
+
 ### Agent command-server pilot
 
 ADR-0077 exposes only fixed read operations on a private synthetic collection.

@@ -1017,6 +1017,21 @@ pub(crate) fn resolve_materialization_anchor(
     Ok(anchor)
 }
 
+/// Keeps project discovery and placement in the same selected context.
+pub(crate) fn resolve_project_root_containing_working_directory(
+    explicit: &Path,
+) -> Result<PathBuf, CliError> {
+    let cwd = env::current_dir().map_err(|_| context_unavailable())?;
+    let cwd = normalize_absolute(&cwd, &cwd).map_err(|_| context_unavailable())?;
+    match resolve_project_boundary(Some(explicit), &cwd)? {
+        ProjectBoundary::Repository { root } if cwd.starts_with(&root) => Ok(root),
+        _ => Err(CliError::new(
+            "ui.project_context_mismatch",
+            "Start the dashboard from inside the selected project so its discovery and placement paths agree.",
+        )),
+    }
+}
+
 pub(crate) fn read_portable_text(
     environment_root: &Path,
     name: &str,

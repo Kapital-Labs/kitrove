@@ -14,7 +14,7 @@ pub(super) fn compare<R: PromptInput, W: Write>(
     root: &Path,
     id: &AssetId,
     args: &MaterializeArgs,
-    number: usize,
+    number: Option<usize>,
     show_diff: bool,
 ) -> Result<(), CliError> {
     let manifest = load_manifest(root)?;
@@ -100,7 +100,7 @@ pub(super) fn compare<R: PromptInput, W: Write>(
         }
     }
     if has_difference {
-        if !show_diff {
+        if let Some(number) = number.filter(|_| !show_diff) {
             dialog.hint(&format!(
                 "Type diff {number} to show changed skill text in this terminal."
             ))?;
@@ -108,7 +108,8 @@ pub(super) fn compare<R: PromptInput, W: Write>(
             dialog.hint("Skill text could not be shown because the saved bundle did not pass the content safety check.")?;
         }
     }
-    if can_suggest_apply
+    if let Some(number) = number
+        && can_suggest_apply
         && matches!(
             super::application_readiness::inspect(root, &manifest, id, args),
             super::application_readiness::Readiness::Ready { .. }
@@ -122,7 +123,7 @@ pub(super) fn compare<R: PromptInput, W: Write>(
 }
 
 // Require one exact skill receipt and no unresolved claims for the selected target.
-fn selected_receipt<'a>(
+pub(crate) fn selected_receipt<'a>(
     inspection: Option<&'a ReceiptInspection>,
     id: &AssetId,
     target: &HarnessId,

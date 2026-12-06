@@ -74,6 +74,14 @@ fn run_sync_plan_with_backend<B: SyncBackend>(
 }
 
 pub(crate) fn run_sync_apply(arguments: SyncArgs) -> Result<CompletedCommand, CliError> {
+    sync_apply(arguments, true)
+}
+
+pub(crate) fn run_exact_sync_apply(arguments: SyncArgs) -> Result<CompletedCommand, CliError> {
+    sync_apply(arguments, false)
+}
+
+fn sync_apply(arguments: SyncArgs, allow_recovery: bool) -> Result<CompletedCommand, CliError> {
     let SyncArgs {
         remote,
         environment,
@@ -90,17 +98,38 @@ pub(crate) fn run_sync_apply(arguments: SyncArgs) -> Result<CompletedCommand, Cl
         SyncRemoteArgs::Filesystem(path) => {
             let backend = FilesystemSyncBackend::open(&path).map_err(backend_error)?;
             let remote_key = backend.remote_key().clone();
-            run_sync_apply_with_backend(environment, json, expected, backend, remote_key)
+            run_sync_apply_with_backend(
+                environment,
+                json,
+                expected,
+                backend,
+                remote_key,
+                allow_recovery,
+            )
         }
         SyncRemoteArgs::Git { url, credentials } => {
             let backend = open_git_backend(&url, credentials)?;
             let remote_key = backend.remote_key().clone();
-            run_sync_apply_with_backend(environment, json, expected, backend, remote_key)
+            run_sync_apply_with_backend(
+                environment,
+                json,
+                expected,
+                backend,
+                remote_key,
+                allow_recovery,
+            )
         }
         SyncRemoteArgs::Ssh { url, known_hosts } => {
             let backend = SshGitSyncBackend::open(&url, known_hosts).map_err(backend_error)?;
             let remote_key = backend.remote_key().clone();
-            run_sync_apply_with_backend(environment, json, expected, backend, remote_key)
+            run_sync_apply_with_backend(
+                environment,
+                json,
+                expected,
+                backend,
+                remote_key,
+                allow_recovery,
+            )
         }
     }
 }
@@ -159,11 +188,18 @@ fn run_sync_apply_with_backend<B: SyncBackend>(
     expected: ContentHash,
     backend: B,
     remote_key: RemoteKey,
+    allow_recovery: bool,
 ) -> Result<CompletedCommand, CliError> {
     let environment_root = resolve_required_environment_root(environment.as_deref())?;
     let state_root = resolve_required_state_root()?;
     let journal_path = sync_transaction_journal_path(&remote_key).map_err(transaction_error)?;
     if read_portable_text(&state_root, journal_path.as_str(), MAX_CONTROL_BYTES)?.is_some() {
+        if !allow_recovery {
+            return Err(CliError::new(
+                "sync.recovery_required",
+                "An interrupted synchronization needs recovery in the terminal before a new review.",
+            ));
+        }
         match recover_sync_transaction(
             &environment_root,
             &state_root,

@@ -173,6 +173,11 @@ with the existing `wnaf` 0.14.0 yanked-package warning in the SSH graph, unrelat
 edge. Its replacement requires separate compatibility review before release. The complete
 locked SPDX inventory passes the existing fail-closed license command (382 packages).
 
+The local dashboard uses the operating system random source through the
+already-locked `getrandom` 0.3.4 (MIT OR Apache-2.0, Rust 1.63) for its session
+token. The lockfile adds one direct edge from `kitrove-cli` to that package.
+No other lockfile bytes change, and the edge enables no new features.
+
 `cargo xtask licenses` first binds the complete reviewed `Cargo.lock` bytes to a
 checked-in BLAKE3 digest. Any package, version, source, checksum, dependency
 edge, or other lockfile change therefore fails until the complete graph receives

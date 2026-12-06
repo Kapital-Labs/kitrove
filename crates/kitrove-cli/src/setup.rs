@@ -26,6 +26,7 @@ mod collection;
 mod collection_selection;
 mod collection_status;
 mod drift_review;
+pub(crate) use drift_review::selected_receipt as select_skill_receipt;
 mod initialization;
 mod inventory;
 mod item_picker;
@@ -36,6 +37,26 @@ mod skill_duplicates;
 mod storage;
 
 pub(crate) use inventory::browse_scan;
+
+pub(crate) fn dashboard_comparison(
+    root: &std::path::Path,
+    id: &AssetId,
+    args: &MaterializeArgs,
+) -> Result<String, CliError> {
+    let mut dialog = Dialog {
+        input: &[][..],
+        output: Vec::new(),
+        color: false,
+        terminal_input: false,
+    };
+    drift_review::compare(&mut dialog, root, id, args, None, true)?;
+    String::from_utf8(dialog.output).map_err(|_| io_error())
+}
+
+pub(crate) fn dashboard_duplicate_groups(report: &kitrove_core::ScanReport) -> serde_json::Value {
+    skill_duplicates::dashboard_groups(report)
+}
+pub(crate) use skill_duplicates::dashboard_duplicate_removal;
 
 trait PromptInput {
     fn with_reader<T>(&mut self, read: impl FnOnce(&mut dyn BufRead) -> T) -> T;

@@ -6,7 +6,7 @@ use crate::args::{ApprovalMode, CliError, PackRemoveArgs, RemoveArgs};
 use crate::batch_recovery::{recover_pending_batch, require_no_pending_batch};
 use crate::portable::CompletedCommand;
 use kitrove_agent_skills::CaptureLimits;
-use kitrove_core::{AtomicApplyItem, commit_atomic_apply_batch};
+use kitrove_core::{AtomicApplyItem, DashboardPlacement, commit_atomic_apply_batch};
 use kitrove_model::{ContentHash, LocalState, ReceiptId};
 use std::path::Path;
 
@@ -14,6 +14,15 @@ pub(crate) fn preview_exact_skill_removal(
     arguments: &RemoveArgs,
     receipt_id: &ReceiptId,
     destination: &str,
+) -> Result<ContentHash, CliError> {
+    preview_checked_skill_removal(arguments, receipt_id, destination, None)
+}
+
+pub(crate) fn preview_checked_skill_removal(
+    arguments: &RemoveArgs,
+    receipt_id: &ReceiptId,
+    destination: &str,
+    placement: Option<&DashboardPlacement>,
 ) -> Result<ContentHash, CliError> {
     prepare(&ApprovalMode::Preview, arguments.environment.as_deref())?;
     let removal = build_removal(arguments)?;
@@ -28,6 +37,19 @@ pub(crate) fn preview_exact_skill_removal(
                     "machine-local receipt authority is invalid",
                 )
             })?;
+        if let Some(expected) = placement
+            && state
+                .receipts
+                .get(receipt_id)
+                .and_then(DashboardPlacement::from_receipt)
+                .as_ref()
+                != Some(expected)
+        {
+            return Err(CliError::new(
+                "ui.undo_changed",
+                "This placement receipt changed. Review the current copy before taking another action.",
+            ));
+        }
         if state
             .pack_applications
             .values()

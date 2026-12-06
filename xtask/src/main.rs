@@ -11,7 +11,10 @@ mod release_archive;
 mod release_staging;
 
 const REVIEWED_CARGO_LOCK_BLAKE3: &str =
-    "8c1dd5f2c04100e70f20aec2fea833da6c099913c48da06a4f63b5e582baf25c";
+    "0aecbcdf789fa61db6b847f39f34ebc5118990b778afea171c81e49ef0cfc622";
+const DASHBOARD_TRANSPORT: &str = "crates/kitrove-cli/src/dashboard/http.rs";
+const REVIEWED_DASHBOARD_TRANSPORT_BLAKE3: &str =
+    "c1673e9f2b26dff0d48de36c3c47c5aee78de99668d39b123ddd4dd10b4d8095";
 const REVIEWED_SIGSTORE_REKOR_TREE_BLAKE3: &str =
     "898ca8f9c61bd79c3ef16bcc22650249eb4f32872540d281660f07b1c828c355";
 const REVIEWED_SIGSTORE_TSA_TREE_BLAKE3: &str =
@@ -1268,6 +1271,17 @@ fn check_production_source(path: &Path, source: &str) -> Result<(), String> {
     // Tests may prepare hostile fixtures. The compiled product portion ends before the
     // conventional trailing test module; production crates keep those modules last.
     let source = source.replace("\r\n", "\n");
+    // The dashboard exception is limited to the exact reviewed loopback
+    // transport, not its callers or a general-purpose network allowance.
+    let reviewed_dashboard_transport = path == Path::new(DASHBOARD_TRANSPORT);
+    if reviewed_dashboard_transport {
+        let digest = blake3::hash(source.as_bytes()).to_hex();
+        if digest.as_str() != REVIEWED_DASHBOARD_TRANSPORT_BLAKE3 {
+            return Err(format!(
+                "dashboard socket boundary requires fresh review; observed BLAKE3 {digest}"
+            ));
+        }
+    }
     let test_module = [
         "#[cfg(test)]\nmod tests",
         "#[cfg(test)]\npub(crate) mod tests",
@@ -1325,7 +1339,8 @@ fn check_production_source(path: &Path, source: &str) -> Result<(), String> {
     .into_iter()
     .any(|allowed| path == Path::new(allowed));
     let network_allowed = path == Path::new("crates/kitrove-core/src/git_sync_backend.rs")
-        || path == Path::new("crates/kitrove-core/src/ssh_git_transport.rs");
+        || path == Path::new("crates/kitrove-core/src/ssh_git_transport.rs")
+        || reviewed_dashboard_transport;
     let process_launch_allowed = [
         "crates/kitrove-version-probe/src/lib.rs",
         "crates/kitrove-version-probe/src/apple_process_identity.rs",
@@ -1346,7 +1361,8 @@ fn check_production_source(path: &Path, source: &str) -> Result<(), String> {
             && !(*category == "native suspended launch" && suspended_self_launch_allowed)
             && !(*category == "native spawn availability" && suspended_self_launch_allowed)
             && !(*category == "owned worker continuation" && owned_worker_continuation_allowed)
-            && !(*token == "write_all(" && inspection_stream_write_allowed)
+            && !(*token == "write_all("
+                && (inspection_stream_write_allowed || reviewed_dashboard_transport))
             && !(*category == "filesystem mutation" && filesystem_mutation_allowed)
             && !(*category == "network access" && network_allowed)
             && !(*category == "process launch" && process_launch_allowed)
@@ -2028,6 +2044,25 @@ x86_64-pc-windows-msvc = ["kitrove"]
                 .expect_err("compiled production source must reject side-effect APIs");
             assert!(error.contains("fixture.rs"));
         }
+    }
+
+    #[test]
+    fn dashboard_socket_exception_requires_the_reviewed_bytes_and_exact_path() {
+        let source = include_str!("../../crates/kitrove-cli/src/dashboard/http.rs");
+        let path = Path::new(super::DASHBOARD_TRANSPORT);
+        check_production_source(path, source).expect("the reviewed loopback boundary is permitted");
+        let changed = source.replace("Ipv4Addr::LOCALHOST", "Ipv4Addr::UNSPECIFIED");
+        assert_ne!(source, changed);
+        assert!(
+            check_production_source(path, &changed)
+                .unwrap_err()
+                .contains("fresh review")
+        );
+        assert!(
+            check_production_source(Path::new("crates/kitrove-cli/src/dashboard.rs"), source)
+                .unwrap_err()
+                .contains("forbidden network access")
+        );
     }
 
     #[test]

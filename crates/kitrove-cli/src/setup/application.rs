@@ -521,7 +521,7 @@ fn choose_items<R: PromptInput, W: Write>(
                         root,
                         id,
                         args,
-                        index + 1,
+                        Some(index + 1),
                         action == "diff",
                     )?;
                     continue;

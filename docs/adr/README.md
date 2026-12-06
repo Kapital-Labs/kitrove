@@ -113,4 +113,6 @@ ADRs document foundational decisions and their consequences. Accepted ADRs are a
 
 | [0079](0079-preserve-device-mismatched-quarantine.md) | Preserve an intact retained quarantine after a device ID mismatch | Implemented for source review | NS-01, NS-04, NS-07, NS-09, NS-10 |
 
+| [0080](0080-local-dashboard.md) | Foreground loopback dashboard | Implemented for source review | NS-01, NS-04, NS-07, NS-09, NS-10 |
+
 Use [`0000-template.md`](0000-template.md) for new records.

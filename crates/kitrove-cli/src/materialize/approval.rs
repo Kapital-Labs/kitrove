@@ -1,5 +1,7 @@
 use kitrove_agent_skills::CaptureLimits;
-use kitrove_core::commit_atomic_apply_batch;
+use kitrove_core::{
+    ApplyDisposition, AtomicApplyItem, DashboardPlacement, commit_atomic_apply_batch,
+};
 use kitrove_model::ContentHash;
 
 use super::{build_atomic_batch, build_plans, render_batch_result, render_plans};
@@ -11,27 +13,35 @@ pub(crate) fn run_apply(
     arguments: MaterializeArgs,
     confirm: impl FnMut(&str) -> bool,
 ) -> Result<CompletedCommand, CliError> {
-    run_apply_with_approval(arguments, None, false, confirm)
+    run_apply_with_approval(arguments, None, false, false, confirm)
 }
 
 pub(crate) fn run_guided_apply(
     arguments: MaterializeArgs,
     confirm: impl FnMut(&str) -> bool,
 ) -> Result<CompletedCommand, CliError> {
-    run_apply_with_approval(arguments, None, true, confirm)
+    run_apply_with_approval(arguments, None, true, false, confirm)
 }
 
 pub(crate) fn run_confirmed_apply(
     arguments: MaterializeArgs,
     expected: &ContentHash,
 ) -> Result<CompletedCommand, CliError> {
-    run_apply_with_approval(arguments, Some(expected), false, |_| false)
+    run_apply_with_approval(arguments, Some(expected), false, false, |_| false)
+}
+
+pub(crate) fn run_confirmed_guided_apply(
+    arguments: MaterializeArgs,
+    expected: &ContentHash,
+) -> Result<CompletedCommand, CliError> {
+    run_apply_with_approval(arguments, Some(expected), true, true, |_| false)
 }
 
 fn run_apply_with_approval(
     arguments: MaterializeArgs,
     expected: Option<&ContentHash>,
     share_skill_folders: bool,
+    dashboard_receipt: bool,
     mut confirm: impl FnMut(&str) -> bool,
 ) -> Result<CompletedCommand, CliError> {
     let json = arguments.json;
@@ -79,8 +89,19 @@ fn run_apply_with_approval(
         CaptureLimits::default(),
     )
     .map_err(|error| CliError::new(error.code(), error.message()))?;
-    Ok(CompletedCommand {
-        output: render_batch_result(&refreshed_batch, outcome, json)?,
-        status: 0,
-    })
+    let mut output = render_batch_result(&refreshed_batch, outcome, json)?;
+    if dashboard_receipt
+        && json
+        && let [AtomicApplyItem::Skill(plan)] = refreshed_batch.items()
+        && plan.disposition() == ApplyDisposition::Install
+        && refreshed.pack_selections.is_empty()
+    {
+        let mut report: serde_json::Value =
+            serde_json::from_str(&output).map_err(|_| super::serialization_error())?;
+        if let Some(receipt) = DashboardPlacement::from_receipt(plan.proposed_receipt()) {
+            report["installed_skill_receipt"] = serde_json::json!(receipt);
+        }
+        output = report.to_string();
+    }
+    Ok(CompletedCommand { output, status: 0 })
 }

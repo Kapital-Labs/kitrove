@@ -10,8 +10,8 @@ use kitrove_core::{
     select_pack_distribution, select_pack_rollback_snapshot,
 };
 use kitrove_model::{
-    AssetId, AssetKind, BlockedRequirement, ContentClass, EnvironmentManifest, FidelityResult,
-    Pack, Source, SyncLimits,
+    AssetId, AssetKind, BlockedRequirement, ContentClass, ContentHash, EnvironmentManifest,
+    FidelityResult, Pack, Source, SyncLimits,
 };
 use serde_json::{Value, json};
 
@@ -60,8 +60,88 @@ fn discover_with_backend<B: SyncBackend>(
     Ok(CompletedCommand { output, status: 0 })
 }
 
+/// Inspects the exact revision selected in the dashboard, without writing anything.
+pub(crate) fn dashboard_pack_inspection(
+    remote: SyncRemoteArgs,
+    id: &AssetId,
+    expected: &ContentHash,
+) -> Result<Value, CliError> {
+    match remote {
+        SyncRemoteArgs::Filesystem(path) => inspect_source(
+            FilesystemSyncBackend::open(&path).map_err(backend_error)?,
+            id,
+            expected,
+        ),
+        SyncRemoteArgs::Git { url, credentials } => {
+            inspect_source(open_git_backend(&url, credentials)?, id, expected)
+        }
+        SyncRemoteArgs::Ssh { url, known_hosts } => inspect_source(
+            SshGitSyncBackend::open(&url, known_hosts).map_err(backend_error)?,
+            id,
+            expected,
+        ),
+    }
+}
+
+fn inspect_source<B: SyncBackend>(
+    backend: B,
+    id: &AssetId,
+    expected: &ContentHash,
+) -> Result<Value, CliError> {
+    let limits = SyncLimits::default();
+    let mut read = backend.begin_read(limits).map_err(backend_error)?;
+    let history = read.inspect_history(limits).map_err(backend_error)?;
+    let selected = select_pack_distribution(&history, id)
+        .map_err(|error| CliError::new(error.code(), error.message()))?;
+    if selected.target_revision() != expected {
+        return Err(CliError::new(
+            "ui.pack_source_changed",
+            "The source revision changed. Refresh the list of packs.",
+        ));
+    }
+    let head = history.snapshots().first().ok_or_else(|| {
+        CliError::new(
+            "ui.pack_source_unavailable",
+            "No verified source snapshot is available.",
+        )
+    })?;
+    let manifest = head.snapshot().manifest();
+    let inspection =
+        inspect_pack(manifest, id).map_err(|error| CliError::new(error.code(), error.message()))?;
+    let mut output = serde_json::from_str::<Value>(&render_pack_inspection_json(&inspection)?)
+        .map_err(serialization_error)?;
+    if let Some(components) = output["components"].as_array_mut() {
+        for component in components {
+            let Some(id) = component["id"]
+                .as_str()
+                .and_then(|id| AssetId::parse(id).ok())
+            else {
+                continue;
+            };
+            if let Some(asset) = manifest.assets.get(&id) {
+                component["compatibility"] = json!(
+                    asset
+                        .compatibility
+                        .iter()
+                        .map(|(tool, result)| (tool.as_str().to_owned(), fidelity_json(result)))
+                        .collect::<serde_json::Map<_, _>>()
+                );
+            }
+        }
+    }
+    Ok(output)
+}
+
 pub(crate) fn run_pack_adopt(
     arguments: PackAdoptArgs,
+    confirm: impl FnMut(&str) -> bool,
+) -> Result<CompletedCommand, CliError> {
+    adopt_pack_at_revision(arguments, None, confirm)
+}
+
+pub(crate) fn adopt_pack_at_revision(
+    arguments: PackAdoptArgs,
+    expected_revision: Option<ContentHash>,
     mut confirm: impl FnMut(&str) -> bool,
 ) -> Result<CompletedCommand, CliError> {
     let PackAdoptArgs {
@@ -78,6 +158,7 @@ pub(crate) fn run_pack_adopt(
         assume_yes,
         approval,
         json_output: json,
+        expected_revision,
     };
     match remote {
         SyncRemoteArgs::Filesystem(path) => {
@@ -101,6 +182,7 @@ struct PackAdoptionRequest {
     assume_yes: bool,
     approval: ApprovalMode,
     json_output: bool,
+    expected_revision: Option<ContentHash>,
 }
 
 fn adopt_with_backend<B: SyncBackend>(
@@ -116,6 +198,14 @@ fn adopt_with_backend<B: SyncBackend>(
     let history = read.inspect_history(limits).map_err(backend_error)?;
     let selection = select_pack_distribution(&history, &request.pack_id)
         .map_err(|error| CliError::new(error.code(), error.message()))?;
+    if let Some(expected) = request.expected_revision.as_ref()
+        && selection.target_revision() != expected
+    {
+        return Err(CliError::new(
+            "ui.pack_source_changed",
+            "The selected pack revision changed. Open the source again.",
+        ));
+    }
     let plan = plan_pack_distribution_adoption(&manifest, &selection)
         .map_err(|error| CliError::new(error.code(), error.message()))?;
     let mut objects = Vec::with_capacity(plan.required_objects().len());

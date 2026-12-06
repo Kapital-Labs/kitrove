@@ -4,7 +4,7 @@ use std::io::Write;
 
 use kitrove_adapter_api::RootTier;
 use kitrove_core::{ObservedCandidate, PolicyRegistry, ScanClassification, ScanEntry, ScanReport};
-use kitrove_model::{HarnessId, HarnessScope};
+use kitrove_model::{AssetId, ContentHash, HarnessId, HarnessScope};
 
 use super::{Dialog, PromptInput, navigation, safe};
 use crate::args::{ApprovalMode, CliError, RemoveArgs, ScanArgs};
@@ -12,6 +12,69 @@ use crate::removal::{preview_exact_skill_removal, run_remove};
 use crate::scan::{resolve_required_environment_root, scan_report};
 
 const PAGE_SIZE: usize = 9;
+
+pub(super) fn dashboard_groups(report: &ScanReport) -> serde_json::Value {
+    let rows: Vec<_> = groups(report)
+        .into_iter()
+        .map(|group| {
+            let copies: Vec<_> = group
+                .copies
+                .iter()
+                .map(|entry| {
+                    serde_json::json!({
+                        "scope": entry.scope.as_str(),
+                        "root": entry.logical_root.as_ref().map(|root| root.as_str()),
+                        "relative_path": entry.source_relative_path.as_deref().map(safe),
+                        "destination": entry.normalized_destination.as_deref().map(safe),
+                        "unchanged_managed": unchanged_managed(entry),
+                    })
+                })
+                .collect();
+            serde_json::json!({
+                "name": safe(group.name),
+                "tool": group.copies[0].harness.as_str(),
+                "identical": group.identical(),
+                "copies": copies,
+                "cleanup": group.removal().and_then(duplicate_cleanup),
+            })
+        })
+        .collect();
+    serde_json::json!(rows)
+}
+
+fn duplicate_cleanup((remove, keep): (&ScanEntry, &ScanEntry)) -> Option<serde_json::Value> {
+    let evidence = serde_json::json!({
+        "remove": remove.observation_id.as_ref()?.as_str(),
+        "keep": keep.observation_id.as_ref()?.as_str(),
+        "receipt": remove.receipt_id.as_ref()?.as_str(),
+        "hash": remove.exact_source_hash.as_ref()?.as_str(),
+        "remove_path": remove.normalized_destination.as_ref()?,
+        "keep_path": keep.normalized_destination.as_ref(),
+    });
+    Some(serde_json::json!({
+        "id": remove.asset_id.as_ref()?.as_str(),
+        "evidence": ContentHash::digest(evidence.to_string().as_bytes()).as_str(),
+    }))
+}
+
+pub(crate) fn dashboard_duplicate_removal<'a>(
+    report: &'a ScanReport,
+    id: &AssetId,
+    tool: &HarnessId,
+    evidence: &ContentHash,
+) -> Result<(&'a ScanEntry, String), CliError> {
+    groups(report)
+        .iter()
+        .filter_map(DuplicateGroup::removal)
+        .find_map(|(remove, keep)| {
+            (remove.asset_id.as_ref() == Some(id)
+                && &remove.harness == tool
+                && duplicate_cleanup((remove, keep))?["evidence"].as_str()
+                    == Some(evidence.as_str()))
+            .then(|| (remove, location(keep)))
+        })
+        .ok_or_else(stale)
+}
 
 pub(super) struct DuplicateGroup<'a> {
     name: &'a str,
