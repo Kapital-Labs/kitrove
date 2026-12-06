@@ -95,6 +95,11 @@ generation/check now pass with386 third-party packages. Preparatory Rust1.89
 feature contracts pass; final combined-source/native validation is required.
 See [`review/heapless-compatibility-repair.md`](review/heapless-compatibility-repair.md).
 
+The scoped `pin-project-lite` update from 0.2.17 to 0.2.19 replaces a
+withdrawn version with the published upstream soundness repair. It changes only
+the package version and checksum, with the same license texts and Rust 1.37
+dependency minimum. See the [source and lockfile review](review/pin-project-lite-0.2.19.md).
+
 ## Enforcement
 
 The separately approved RC5.3 dependency repair replaces withdrawn crypto-bigint
