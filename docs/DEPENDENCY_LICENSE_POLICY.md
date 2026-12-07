@@ -100,6 +100,10 @@ withdrawn version with the published upstream soundness repair. It changes only
 the package version and checksum, with the same license texts and Rust 1.37
 dependency minimum. See the [source and lockfile review](review/pin-project-lite-0.2.19.md).
 
+The scoped `serde_json` update from 1.0.151 to 1.0.157 resolves two RustSec
+advisories without adding a locked dependency edge or changing Kitrove's Rust
+1.89 floor. See the [source and lockfile review](review/serde-json-1.0.157.md).
+
 ## Enforcement
 
 The separately approved RC5.3 dependency repair replaces withdrawn crypto-bigint
@@ -177,6 +181,11 @@ execution. Rust 1.85 Windows compilation passes; a fresh RustSec audit exits suc
 with the existing `wnaf` 0.14.0 yanked-package warning in the SSH graph, unrelated to this
 edge. Its replacement requires separate compatibility review before release. The complete
 locked SPDX inventory passes the existing fail-closed license command (382 packages).
+
+The local dashboard uses the operating system random source through the
+already-locked `getrandom` 0.3.4 (MIT OR Apache-2.0, Rust 1.63) for its session
+token. The lockfile adds one direct edge from `kitrove-cli` to that package.
+No other lockfile bytes change, and the edge enables no new features.
 
 `cargo xtask licenses` first binds the complete reviewed `Cargo.lock` bytes to a
 checked-in BLAKE3 digest. Any package, version, source, checksum, dependency

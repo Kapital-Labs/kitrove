@@ -53,14 +53,20 @@ class AppleTicketDiagnosticTests(unittest.TestCase):
                     diagnostic.context(dict(env, **changes))
 
     def test_version_is_bound_to_source_and_existing_catalog_not_caller(self):
-        self.assertEqual(diagnostic.version_tag(ROOT), 'v0.1.5')
+        self.assertRegex(diagnostic.version_tag(ROOT), r'^v[0-9]+\.[0-9]+\.[0-9]+')
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
             (root / 'release').mkdir()
-            (root / 'Cargo.toml').write_text('[workspace.package]\nversion = "0.1.0-rc.5.3"\n')
-            (root / 'release/application-compatibility.json').write_text('{"releases":[]}')
-            with self.assertRaises(RuntimeError):
-                diagnostic.version_tag(root)
+            version = '0.1.0-rc.5.3'
+            (root / 'Cargo.toml').write_text(f'[workspace.package]\nversion = "{version}"\n')
+            catalog = root / 'release/application-compatibility.json'
+            catalog.write_text(json.dumps({'releases': [{'version': version}]}))
+            self.assertEqual(diagnostic.version_tag(root), 'v' + version)
+            for versions in ([], ['0.1.0-rc.5.4'], [version, version]):
+                with self.subTest(versions=versions):
+                    catalog.write_text(json.dumps({'releases': [{'version': v} for v in versions]}))
+                    with self.assertRaisesRegex(RuntimeError, 'lacks reviewed catalog entry'):
+                        diagnostic.version_tag(root)
 
     @unittest.skipUnless(os.name == 'posix', 'POSIX-only diagnostic')
     def test_regular_copy_refuses_symlink_extra_link_and_nonfile(self):

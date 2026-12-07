@@ -10,6 +10,7 @@ Start here
   kitrove scan         See skills on this computer
   kitrove apply        Add saved skills or packs to a tool
   kitrove doctor       Check collection and private storage
+  kitrove ui           Open the local collection dashboard
 
 Other useful commands
   kitrove trust audit  Check local script approvals
@@ -33,6 +34,19 @@ macro_rules! topic {
 }
 
 const TOPICS: &[Topic] = &[
+    topic!(
+        "ui",
+        "Local collection dashboard",
+        "  kitrove ui [--environment PATH] [--project-root PATH] [--sync-folder PATH]",
+        "             [--git HTTPS-URL | --ssh SSH-URL --known-hosts PATH]",
+        "             [--pack-folder PATH]",
+        "",
+        "Open the printed address in a browser on this computer.",
+        "Browse skills and packs, inspect copies and storage checks, and preview placements.",
+        "When using --project-root, run inside the selected project.",
+        "Git authentication stays in the terminal, configured CLI environment, or SSH agent.",
+        "To make changes, confirm the displayed plan. Stop the dashboard with Ctrl+C."
+    ),
     topic!(
         "init",
         "Set up Kitrove",

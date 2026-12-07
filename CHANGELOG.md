@@ -2,6 +2,16 @@
 
 Notable changes to Kitrove are recorded here.
 
+## 0.1.6
+
+- Open a local workspace with `kitrove ui`. Review tool status, compare skill
+  copies and preview batch placement or managed duplicate cleanup.
+- Review and undo a single unchanged placement. Local activity survives a
+  dashboard restart.
+- Preview an existing sync backend or inspect and save an exact pack revision.
+  Git credentials are never entered in the browser.
+- Update `serde_json` to address two upstream security advisories.
+
 ## 0.1.5
 
 - Reuse a shared skill folder when placing the same new skill in several tools.

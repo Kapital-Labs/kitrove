@@ -64,7 +64,7 @@ fn plan(
 
 mod approval;
 pub(crate) use approval::run_guided_apply;
-pub(crate) use approval::{run_apply, run_confirmed_apply};
+pub(crate) use approval::{run_apply, run_confirmed_apply, run_confirmed_guided_apply};
 
 #[derive(Clone)]
 enum MaterializationPlan {

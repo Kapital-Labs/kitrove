@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Kitrove · Local dashboard</title>
+  <link rel="stylesheet" href="/styles.css">
+  <script src="/app.js" defer></script>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+  <div class="frame">
+    <header class="workspace-header">
+      <div class="masthead">
+        <div class="brand">
+          <svg width="32" height="32" viewBox="0 0 40 40" aria-hidden="true" focusable="false">
+            <rect width="40" height="40" rx="10" fill="#315ddd"/>
+            <path d="M11 10h6v10l10-10h7L22 22l12 8h-9l-8-6v6h-6z" fill="#fff"/>
+          </svg>
+          <span>kitrove</span>
+          <span class="workspace-label">Local workspace</span>
+        </div>
+        <div class="session-controls">
+          <p class="local" id="version">On this computer</p>
+          <label class="theme-control">Appearance
+            <select id="theme-select">
+              <option value="system">System</option>
+              <option value="light">Light</option>
+              <option value="dark">Dark</option>
+            </select>
+          </label>
+        </div>
+      </div>
+      <nav aria-label="Dashboard views">
+        <button type="button" data-page="overview" aria-current="page">Overview</button>
+        <button type="button" data-page="collection">Collection</button>
+        <button type="button" data-page="packs">Pack sources</button>
+        <button type="button" data-page="tools">Tool status</button>
+        <button type="button" data-page="inventory">Find skills</button>
+        <button type="button" data-page="duplicates">Duplicate copies</button>
+        <button type="button" data-page="activity">Activity</button>
+        <button type="button" data-page="health">Health and trust</button>
+        <button type="button" data-page="sharing">Share and recover</button>
+      </nav>
+    </header>
+    <main id="main">
+      <header class="page-head">
+        <div>
+          <h1 id="title" tabindex="-1">Overview</h1>
+          <p id="summary"></p>
+        </div>
+        <button type="button" id="refresh">Refresh</button>
+      </header>
+      <p id="feedback" role="status"></p>
+      <section id="filters" aria-label="Filters" hidden>
+        <label class="search">Search<input id="search" type="search" placeholder="Find a skill or pack"></label>
+        <label>Tool<select id="tool-filter"><option value="">All tools</option></select></label>
+        <label id="status-filter-control" hidden>Status<select id="status-filter">
+          <option value="">All statuses</option>
+          <option value="attention">Needs attention</option>
+          <option value="managed">Managed</option>
+          <option value="shared">Shared folder</option>
+          <option value="outside">Outside Kitrove</option>
+          <option value="not_seen">Not seen</option>
+        </select></label>
+        <label id="scope-filter-control" hidden>Scope<select id="scope-filter">
+          <option value="user">All projects</option>
+          <option value="project">This project only</option>
+        </select></label>
+      </section>
+      <div class="content" id="content">
+        <section id="results" aria-label="Results"></section>
+        <section id="detail" class="panel" aria-label="Selected item" hidden></section>
+      </div>
+    </main>
+  </div>
+</body>
+</html>

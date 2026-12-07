@@ -38,6 +38,7 @@ required-features = ["windows-test-fixture"]
 [dependencies]
 cap-fs-ext.workspace = true
 cap-std.workspace = true
+getrandom.workspace = true
 kitrove-adapter-api.workspace = true
 kitrove-adapter-claude = { path = "../adapters/kitrove-adapter-claude" }
 kitrove-adapter-codex = { path = "../adapters/kitrove-adapter-codex" }

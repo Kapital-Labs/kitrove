@@ -16,6 +16,7 @@ pub(crate) enum Command {
     Remove(RemoveArgs),
     Status(EnvironmentArgs),
     Doctor(EnvironmentArgs),
+    Dashboard(DashboardArgs),
     Recover(RecoverArgs),
     RecoverHelp,
     Lock(EnvironmentArgs),
@@ -48,6 +49,14 @@ pub(crate) enum Command {
 pub(crate) struct EnvironmentArgs {
     pub environment: Option<PathBuf>,
     pub json: bool,
+}
+
+#[derive(Debug)]
+pub(crate) struct DashboardArgs {
+    pub environment: Option<PathBuf>,
+    pub project_root: Option<PathBuf>,
+    pub sync_remote: Option<SyncRemoteArgs>,
+    pub pack_folder: Option<PathBuf>,
 }
 
 #[derive(Copy, Clone, Debug)]
@@ -404,6 +413,7 @@ pub(crate) fn parse_args(
         "remove" => parse_remove(arguments).map(Command::Remove),
         "status" => parse_environment(arguments, "status").map(Command::Status),
         "doctor" => parse_doctor(arguments),
+        "ui" => parse_dashboard(arguments),
         "recover" => parse_recover(arguments),
         "lock" => parse_environment(arguments, "lock").map(Command::Lock),
         "plan" => parse_materialize(arguments, "plan").map(|(args, _)| Command::Plan(args)),
@@ -1152,6 +1162,46 @@ fn parse_doctor(arguments: impl Iterator<Item = OsString>) -> Result<Command, Cl
     } else {
         parse_environment(arguments, "doctor").map(Command::Doctor)
     }
+}
+
+fn parse_dashboard(mut arguments: impl Iterator<Item = OsString>) -> Result<Command, CliError> {
+    let mut environment = None;
+    let mut project_root = None;
+    let mut remote = ParsedRemoteArgs::default();
+    let mut remote_selected = false;
+    let mut pack_folder = None;
+    while let Some(flag) = next_utf8(&mut arguments)? {
+        match flag.as_str() {
+            "--environment" => set_environment(&mut environment, &mut arguments)?,
+            "--project-root" if project_root.is_none() => {
+                project_root = Some(PathBuf::from(arguments.next().ok_or_else(|| {
+                    CliError::new("cli.missing_value", "--project-root requires a path")
+                })?));
+            }
+            "--sync-folder" => {
+                remote.consume("--filesystem", &mut arguments)?;
+                remote_selected = true;
+            }
+            "--pack-folder" if pack_folder.is_none() => {
+                pack_folder = Some(PathBuf::from(required_os_value(&mut arguments)?));
+            }
+            _ => {
+                if !remote.consume(&flag, &mut arguments)? {
+                    return Err(CliError::new(
+                        "cli.command_argument_unknown",
+                        "the ui argument is not recognized",
+                    ));
+                }
+                remote_selected = true;
+            }
+        }
+    }
+    Ok(Command::Dashboard(DashboardArgs {
+        environment,
+        project_root,
+        sync_remote: remote_selected.then(|| remote.finish()).transpose()?,
+        pack_folder,
+    }))
 }
 
 fn parse_environment(

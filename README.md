@@ -81,6 +81,10 @@ setups and scripted commands. No credentials or trust decisions are synchronized
 Workflows that change managed files separate planning from confirmation;
 `kitrove lock` rebuilds derived lock data immediately.
 
+Run `kitrove ui` to browse skills and packs, compare installed copies, and
+preview changes in a browser on this computer. See the
+[local dashboard guide](docs/LOCAL-DASHBOARD.md).
+
 ## Supported tools and boundaries
 
 Kitrove targets Claude Code, Codex, Pi, and OpenCode on macOS, Linux, and Windows.

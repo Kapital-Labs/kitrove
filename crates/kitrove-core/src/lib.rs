@@ -14,6 +14,7 @@ mod apply_target;
 mod authority;
 mod classification;
 mod collection_import;
+mod dashboard_history;
 mod discovery;
 mod engine;
 mod executable_trust;
@@ -51,6 +52,10 @@ mod pack_creation;
 mod pack_distribution;
 mod pack_distribution_plan;
 pub use collection_import::{CollectionImportPlan, plan_collection_import};
+pub use dashboard_history::{
+    DashboardEvent, DashboardEventKind, DashboardHistoryError, DashboardPlacement,
+    append_dashboard_event, read_dashboard_history,
+};
 pub use portable_transaction::commit_collection_import;
 mod pack_inspection;
 mod pack_rollback;
