@@ -406,8 +406,14 @@ fn dashboard_requires_same_origin_and_exact_current_plans_to_change_files() {
     assert_eq!(fs::read(&file).unwrap(), placed);
     // Refresh the managed copy through the same exact-plan path before testing removal.
     let digest = server.preview(place);
+    let before_refresh_state = fs::read(state.join("state.json")).unwrap();
     let (status, body) = server.confirm(place, &digest);
-    assert_eq!(status, 200, "{body}");
+    assert_eq!(
+        status,
+        200,
+        "{body}; {}",
+        fixture_refresh_state(&state, &file, &placed, &before_refresh_state)
+    );
     assert!(server.get("/api/compare/review/codex/user")["comparison"].is_string());
     assert!(server.get("/api/health")["checks"].is_array());
     let remove = "remove/review/codex/user";
@@ -617,6 +623,36 @@ fn dashboard_requires_same_origin_and_exact_current_plans_to_change_files() {
         fs::read_to_string(&file).unwrap(),
         "{\"version\":999,\"events\":[]}"
     );
+}
+
+// Give native CI a closed, read-only phase record if the fixture stops in a
+// transaction. Do not print journal contents, paths, or the dashboard token.
+fn fixture_refresh_state(
+    state: &std::path::Path,
+    target: &std::path::Path,
+    original_target: &[u8],
+    original_state: &[u8],
+) -> String {
+    fn verdict(path: &std::path::Path, prior: &[u8]) -> &'static str {
+        match fs::read(path) {
+            Ok(bytes) if bytes == prior => "unchanged",
+            Ok(_) => "changed",
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => "missing",
+            Err(_) => "unreadable",
+        }
+    }
+    let journal = match kitrove_core::inspect_atomic_apply_batch_journal(state) {
+        Ok(status) => format!("{status:?}"),
+        Err(error) => error.code().to_owned(),
+    };
+    format!(
+        "fixture journal={journal}, target={}, private_state={}, pending_marker={}",
+        verdict(target, original_target),
+        verdict(&state.join("state.json"), original_state),
+        state
+            .join(".kitrove/atomic-apply-journal.pending")
+            .is_file(),
+    )
 }
 
 fn batch_source(id: &str) -> String {
