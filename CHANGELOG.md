@@ -2,6 +2,18 @@
 
 Notable changes to Kitrove are recorded here.
 
+## 0.1.7
+
+- Open a local workspace with `kitrove ui`. Review tool status, compare skill
+  copies and preview batch placement or managed duplicate cleanup.
+- Review and undo a single unchanged placement. Local activity survives a
+  dashboard restart.
+- Preview an existing sync backend or inspect and save an exact pack revision.
+  Git credentials are never entered in the browser.
+- Fix SSH sync with servers that adjust flow control before acknowledging the
+  Git command. Host-key and authentication checks are unchanged.
+- Update `serde_json` to resolve two upstream security advisories.
+
 ## 0.1.6
 
 - Open a local workspace with `kitrove ui`. Review tool status, compare skill
