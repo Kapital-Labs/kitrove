@@ -100,6 +100,10 @@ withdrawn version with the published upstream soundness repair. It changes only
 the package version and checksum, with the same license texts and Rust 1.37
 dependency minimum. See the [source and lockfile review](review/pin-project-lite-0.2.19.md).
 
+The scoped `serde_json` update from 1.0.151 to 1.0.157 resolves two RustSec
+advisories without adding a locked dependency edge or changing Kitrove's Rust
+1.89 floor. See the [source and lockfile review](review/serde-json-1.0.157.md).
+
 ## Enforcement
 
 The separately approved RC5.3 dependency repair replaces withdrawn crypto-bigint

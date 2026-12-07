@@ -175,9 +175,9 @@ fn dashboard_updates_an_untouched_kitrove_placement() {
     dashboard_receipt_backed_update(false);
 }
 
-fn dashboard_receipt_backed_update(reconstruct_prior: bool) {
-    let prior_kind = if reconstruct_prior {
-        "byte_restored"
+fn dashboard_receipt_backed_update(check_drift: bool) {
+    let prior_kind = if check_drift {
+        "original_placement_restored"
     } else {
         "kitrove_installed"
     };
@@ -343,24 +343,30 @@ fn dashboard_receipt_backed_update(reconstruct_prior: bool) {
     assert_eq!(pi["copies"].as_array().unwrap().len(), 2);
     fs::remove_dir_all(&duplicate).unwrap();
 
-    if reconstruct_prior {
+    if check_drift {
         fs::write(&file, format!("{original}\nLocally edited.\n")).unwrap();
         assert_eq!(
             server.tool_cell("user", "review", "codex")["state"],
             "edited"
         );
-        fs::remove_file(&file).unwrap();
+        // Set aside the original objects on the same volume. Recreating a
+        // directory with identical bytes can give it a different owner on
+        // Windows, which is not a restoration of the managed placement.
+        let parked_document = root.join("parked-managed-skill.md");
+        let parked_directory = root.join("parked-managed-skill");
+        fs::rename(&file, &parked_document).unwrap();
         assert_eq!(
             server.tool_cell("user", "review", "codex")["state"],
             "unverified",
             "a surviving folder without its skill document is not a missing destination"
         );
-        fs::remove_dir(&destination).unwrap();
+        fs::rename(&destination, &parked_directory).unwrap();
         assert_eq!(
             server.tool_cell("user", "review", "codex")["state"],
             "missing"
         );
-        fs::create_dir(&destination).unwrap();
+        fs::rename(&parked_directory, &destination).unwrap();
+        fs::rename(&parked_document, &file).unwrap();
         fs::write(&file, &placed).unwrap();
     }
     let prior =
@@ -435,7 +441,7 @@ fn dashboard_receipt_backed_update(reconstruct_prior: bool) {
         server.get("/api/review/review/codex/user")["state"],
         "saved_changed"
     );
-    if reconstruct_prior {
+    if check_drift {
         fs::write(&file, format!("{original}\nLocal change too.\n")).unwrap();
         let review = server.get("/api/review/review/codex/user");
         assert_eq!(review["state"], "both_changed");

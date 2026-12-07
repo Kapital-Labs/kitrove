@@ -38,7 +38,7 @@ exclude = [
 ]
 
 [workspace.package]
-version = "0.1.5"
+version = "0.1.6"
 edition = "2024"
 rust-version = "1.89"
 authors = ["Brandon Kaplan"]
@@ -80,7 +80,7 @@ kitrove-mcp = { path = "crates/kitrove-mcp" }
 kitrove-risk = { path = "crates/kitrove-risk" }
 lzma-rust2 = { version = "=0.20.1", default-features = false, features = ["std", "xz", "encoder"] }
 serde = { version = "1.0.219", features = ["derive"] }
-serde_json = "1.0.143"
+serde_json = "1.0.157"
 sha2 = { version = "=0.11.0", default-features = false }
 object = { version = "=0.40.0", default-features = false, features = ["read_core", "macho", "std"] }
 tar = { version = "=0.4.46", default-features = false }
