@@ -354,11 +354,13 @@ async fn open_authenticated_service(
     .await
     .map_err(|_| ssh_transport_failed())?
     .map_err(|_| ssh_transport_failed())?;
-    let reply = tokio::time::timeout(deadline.remaining()?, channel.wait())
-        .await
-        .map_err(|_| ssh_transport_failed())?;
-    if !matches!(reply, Some(russh::ChannelMsg::Success)) {
-        return Err(ssh_transport_failed());
+    loop {
+        let reply = tokio::time::timeout(deadline.remaining()?, channel.wait())
+            .await
+            .map_err(|_| ssh_transport_failed())?;
+        if exec_acknowledged(reply)? {
+            break;
+        }
     }
     Ok(SshServiceSession {
         _handle: handle,
@@ -366,6 +368,16 @@ async fn open_authenticated_service(
         deadline,
         stderr_bytes: 0,
     })
+}
+
+fn exec_acknowledged(reply: Option<russh::ChannelMsg>) -> Result<bool, BackendError> {
+    match reply {
+        Some(russh::ChannelMsg::Success) => Ok(true),
+        // OpenSSH can expand the receive window before acknowledging exec.
+        // russh has already applied that adjustment. It is not an exec reply.
+        Some(russh::ChannelMsg::WindowAdjusted { .. }) => Ok(false),
+        _ => Err(ssh_transport_failed()),
+    }
 }
 
 #[cfg(unix)]
@@ -931,6 +943,24 @@ mod tests {
                 .all(|algorithm| !algorithm.as_str().contains("rsa"))
         );
         assert!(SyncLimits::default().git().operation_deadline_ms() > 0);
+    }
+
+    #[test]
+    fn exec_waits_for_success_after_a_window_adjustment() {
+        assert!(
+            !super::exec_acknowledged(Some(ChannelMsg::WindowAdjusted { new_size: 4096 })).unwrap()
+        );
+        assert!(super::exec_acknowledged(Some(ChannelMsg::Success)).unwrap());
+        for reply in [
+            None,
+            Some(ChannelMsg::Failure),
+            Some(ChannelMsg::Eof),
+            Some(ChannelMsg::Data {
+                data: b"0000".as_slice().into(),
+            }),
+        ] {
+            assert!(super::exec_acknowledged(reply).is_err());
+        }
     }
 
     #[test]

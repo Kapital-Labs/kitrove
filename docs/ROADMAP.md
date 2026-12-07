@@ -223,11 +223,15 @@ proven; any future wrapper must reuse those same authority boundaries.
 
 ## Optional user-owned cloud sync
 
-Deliver after locally authored packs and real two-machine agent acceptance. This
-is optional storage transport, not a hosted Kitrove service or a source registry.
+Deliver after the four near-term items in the [product priorities](PRODUCT-PRIORITIES.md):
+native tool acceptance, the real two-computer Git workflow, support and pack
+updates, and consistent automation contracts. Cloud sync is optional storage in
+an account the user controls. It is not a hosted Kitrove service or a registry.
 
-- [ ] S3-compatible bucket backend, beginning with AWS S3; qualify other compatible
-  providers individually rather than claiming universal compatibility.
+- [ ] Start with one AWS S3 bucket and an explicit collection prefix. Upload
+  verified immutable objects create-only. Publish the collection head only when
+  its observed ETag still matches, and do not use the ETag as a content digest.
+  Qualify other S3-compatible providers individually. See [S3 conditional writes](https://docs.aws.amazon.com/AmazonS3/latest/userguide/conditional-writes.html).
 - [ ] Native Google Cloud Storage and Azure Blob Storage backends.
 - [ ] Consider Dropbox/Google Drive convenience integrations only after demand and
   separately reviewed conflict and consistency semantics justify them.
