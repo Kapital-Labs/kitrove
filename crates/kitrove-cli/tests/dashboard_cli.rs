@@ -13,19 +13,44 @@ struct Dashboard {
     child: Child,
     host: String,
     token: String,
+    promotion_stages: mpsc::Receiver<&'static str>,
 }
 
 impl Dashboard {
     fn start(command: &mut Command) -> Self {
-        let child = command
+        let mut child = command
             .stdout(Stdio::piped())
-            .stderr(Stdio::null())
+            .stderr(Stdio::piped())
             .spawn()
             .unwrap();
+        let stderr = BufReader::new(child.stderr.take().unwrap());
+        // Only relay the existing Windows test-support stages. All other child
+        // output is discarded, including arbitrary paths and content.
+        let (sender, promotion_stages) = mpsc::sync_channel(12);
+        std::thread::spawn(move || {
+            for line in stderr.lines().map_while(Result::ok) {
+                let Some(stage) =
+                    line.strip_prefix("Windows owned-object promotion failed at stage: ")
+                else {
+                    continue;
+                };
+                let stage = match stage {
+                    "names" => "names",
+                    "open" => "open",
+                    "identity" => "identity",
+                    "owner" => "owner",
+                    "links" => "links",
+                    "rename" => "rename",
+                    _ => continue,
+                };
+                let _ = sender.try_send(stage);
+            }
+        });
         let mut server = Self {
             child,
             host: String::new(),
             token: String::new(),
+            promotion_stages,
         };
         let mut stdout = BufReader::new(server.child.stdout.take().unwrap());
         let (sender, receiver) = mpsc::channel();
@@ -121,6 +146,16 @@ impl Dashboard {
             Some(&format!("http://{}", self.host)),
         )
     }
+
+    fn promotion_failure_stage(&self) -> &'static str {
+        if cfg!(windows) {
+            self.promotion_stages
+                .recv_timeout(Duration::from_millis(500))
+                .unwrap_or("not_reported")
+        } else {
+            "not_applicable"
+        }
+    }
 }
 
 impl Drop for Dashboard {
@@ -132,6 +167,20 @@ impl Drop for Dashboard {
 
 #[test]
 fn dashboard_requires_same_origin_and_exact_current_plans_to_change_files() {
+    dashboard_receipt_backed_update(true);
+}
+
+#[test]
+fn dashboard_updates_an_untouched_kitrove_placement() {
+    dashboard_receipt_backed_update(false);
+}
+
+fn dashboard_receipt_backed_update(reconstruct_prior: bool) {
+    let prior_kind = if reconstruct_prior {
+        "byte_restored"
+    } else {
+        "kitrove_installed"
+    };
     let fixture = kitrove_testkit::trusted_tempdir(".kitrove-dashboard-cli-");
     let root = fs::canonicalize(fixture.path()).unwrap();
     let home = root.join("home");
@@ -294,24 +343,26 @@ fn dashboard_requires_same_origin_and_exact_current_plans_to_change_files() {
     assert_eq!(pi["copies"].as_array().unwrap().len(), 2);
     fs::remove_dir_all(&duplicate).unwrap();
 
-    fs::write(&file, format!("{original}\nLocally edited.\n")).unwrap();
-    assert_eq!(
-        server.tool_cell("user", "review", "codex")["state"],
-        "edited"
-    );
-    fs::remove_file(&file).unwrap();
-    assert_eq!(
-        server.tool_cell("user", "review", "codex")["state"],
-        "unverified",
-        "a surviving folder without its skill document is not a missing destination"
-    );
-    fs::remove_dir(&destination).unwrap();
-    assert_eq!(
-        server.tool_cell("user", "review", "codex")["state"],
-        "missing"
-    );
-    fs::create_dir(&destination).unwrap();
-    fs::write(&file, &placed).unwrap();
+    if reconstruct_prior {
+        fs::write(&file, format!("{original}\nLocally edited.\n")).unwrap();
+        assert_eq!(
+            server.tool_cell("user", "review", "codex")["state"],
+            "edited"
+        );
+        fs::remove_file(&file).unwrap();
+        assert_eq!(
+            server.tool_cell("user", "review", "codex")["state"],
+            "unverified",
+            "a surviving folder without its skill document is not a missing destination"
+        );
+        fs::remove_dir(&destination).unwrap();
+        assert_eq!(
+            server.tool_cell("user", "review", "codex")["state"],
+            "missing"
+        );
+        fs::create_dir(&destination).unwrap();
+        fs::write(&file, &placed).unwrap();
+    }
     let prior =
         kitrove_model::EnvironmentManifest::from_toml(&fs::read_to_string(&manifest).unwrap())
             .unwrap()
@@ -384,22 +435,24 @@ fn dashboard_requires_same_origin_and_exact_current_plans_to_change_files() {
         server.get("/api/review/review/codex/user")["state"],
         "saved_changed"
     );
-    fs::write(&file, format!("{original}\nLocal change too.\n")).unwrap();
-    let review = server.get("/api/review/review/codex/user");
-    assert_eq!(review["state"], "both_changed");
-    assert_eq!(review["can_collect_edit"], false);
-    assert_eq!(
-        server
-            .request(
-                "GET",
-                "/api/preview/collect-edit/review/codex/user",
-                true,
-                None
-            )
-            .0,
-        422
-    );
-    fs::write(&file, &placed).unwrap();
+    if reconstruct_prior {
+        fs::write(&file, format!("{original}\nLocal change too.\n")).unwrap();
+        let review = server.get("/api/review/review/codex/user");
+        assert_eq!(review["state"], "both_changed");
+        assert_eq!(review["can_collect_edit"], false);
+        assert_eq!(
+            server
+                .request(
+                    "GET",
+                    "/api/preview/collect-edit/review/codex/user",
+                    true,
+                    None
+                )
+                .0,
+            422
+        );
+        fs::write(&file, &placed).unwrap();
+    }
     let shared_update = server.tool_cell("user", "review", "pi");
     assert_eq!(shared_update["state"], "update");
     assert_eq!(shared_update["via"], "codex");
@@ -407,12 +460,24 @@ fn dashboard_requires_same_origin_and_exact_current_plans_to_change_files() {
     // Refresh the managed copy through the same exact-plan path before testing removal.
     let digest = server.preview(place);
     let before_refresh_state = fs::read(state.join("state.json")).unwrap();
+    while server.promotion_stages.try_recv().is_ok() {}
     let (status, body) = server.confirm(place, &digest);
     assert_eq!(
         status,
         200,
-        "{body}; {}",
-        fixture_refresh_state(&state, &file, &placed, &before_refresh_state)
+        "{body}; prior={prior_kind}; {}; promotion_stage={}",
+        fixture_refresh_state(&state, &file, &placed, &before_refresh_state),
+        server.promotion_failure_stage()
+    );
+    assert_ne!(
+        fs::read(&file).unwrap(),
+        placed,
+        "{prior_kind}: no new bytes installed"
+    );
+    assert!(
+        fs::read_to_string(&file)
+            .unwrap()
+            .contains("New saved revision.")
     );
     assert!(server.get("/api/compare/review/codex/user")["comparison"].is_string());
     assert!(server.get("/api/health")["checks"].is_array());
@@ -645,8 +710,20 @@ fn fixture_refresh_state(
         Ok(status) => format!("{status:?}"),
         Err(error) => error.code().to_owned(),
     };
+    let progress = fs::File::open(state.join(".kitrove/atomic-apply-journal.json"))
+        .ok()
+        .and_then(|file| serde_json::from_reader::<_, Value>(file.take(64 * 1024)).ok())
+        .map_or(
+            "unavailable",
+            |value| match value["participants"][0]["progress"].as_str() {
+                Some("prepared") => "prepared",
+                Some("quarantine_pending") => "quarantine_pending",
+                Some("quarantined") => "quarantined",
+                _ => "other",
+            },
+        );
     format!(
-        "fixture journal={journal}, target={}, private_state={}, pending_marker={}",
+        "fixture journal={journal}, progress={progress}, target={}, private_state={}, pending_marker={}",
         verdict(target, original_target),
         verdict(&state.join("state.json"), original_state),
         state
