@@ -8,6 +8,25 @@ The [delivery plan](superpowers/plans/2026-11-18-product-gap-delivery.md) maps t
 gaps to separate acceptance criteria, code boundaries and review decisions. It
 does not claim that the gap implementations have shipped.
 
+## Next after the local dashboard
+
+1. **Verify native discovery.** The [December fixture](review/native-skill-discovery-2026-12-07.md)
+   proves that four exact tool versions register one placed Markdown skill. Still
+   open are ordinary Claude user-scope discovery, a first-time user walkthrough,
+   clean machines and whether a model actually uses a skill.
+2. **Rehearse Git sync between two independent computers.** Use disposable
+   collections and a dedicated Git endpoint. The [local OpenSSH rehearsal](review/native-ssh-git-2026-12-07.md)
+   covers first receive, a returning edit, stale approval, conflict and the
+   SSH acknowledgment fix. Separate computers and hosted HTTPS remain open.
+3. **Improve support and pack updates.** Add an opt-in local redacted report and
+   make pack licenses, prerequisites and exact-prior changes easier to inspect.
+4. **Finish the automation contracts.** Consistent JSON, exit codes, closed
+   stdin and exact-plan approval come before expanding the read-only Grok pilot.
+
+After that sequence, qualify [user-owned cloud storage](ROADMAP.md#optional-user-owned-cloud-sync),
+starting with AWS S3. The clean-machine signed-artifact install, upgrade and
+interrupted-recovery gate stays separate from this feature sequence.
+
 ## Before expanding the preview audience
 
 | Priority | User question | Completion evidence |
