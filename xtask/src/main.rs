@@ -11,7 +11,7 @@ mod release_archive;
 mod release_staging;
 
 const REVIEWED_CARGO_LOCK_BLAKE3: &str =
-    "a56f7ea0b4f3fceca7e5813c0b4c47d1338aefac0e2d3f10b89954e163ced15d";
+    "424570ea32eb481b8e0f7acd368c2b31d2883069a2f7b78c9a4fdb0eefd397fc";
 const DASHBOARD_TRANSPORT: &str = "crates/kitrove-cli/src/dashboard/http.rs";
 const REVIEWED_DASHBOARD_TRANSPORT_BLAKE3: &str =
     "c1673e9f2b26dff0d48de36c3c47c5aee78de99668d39b123ddd4dd10b4d8095";
