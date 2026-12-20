@@ -188,6 +188,113 @@ fn assert_redacted(fixture: &Fixture, output: &Output) {
 }
 
 #[test]
+fn support_report_is_opt_in_read_only_and_keeps_only_closed_fields() {
+    let fixture = Fixture::new();
+    for lock_is_missing in [false, true] {
+        if lock_is_missing {
+            fs::remove_file(fixture.collection.join("kitrove.lock.json")).unwrap();
+        }
+        let before = snapshot(&fixture.root);
+        let mut command = fixture.command();
+        command
+            .args(["doctor", "--support-report", "--environment"])
+            .arg(&fixture.collection)
+            .env("KITROVE_TEST_UNREPORTED_ENV", "PRIVATE_ENV_CANARY");
+        let output = command.output().unwrap();
+        assert_eq!(
+            output.status.code(),
+            Some(if lock_is_missing { 3 } else { 0 }),
+            "{output:?}"
+        );
+        assert_redacted(&fixture, &output);
+        assert!(!String::from_utf8_lossy(&output.stdout).contains("PRIVATE_ENV_CANARY"));
+        let value = decoded(&output);
+        let keys = |value: &Value| {
+            value
+                .as_object()
+                .unwrap()
+                .keys()
+                .cloned()
+                .collect::<BTreeSet<_>>()
+        };
+        assert_eq!(
+            keys(&value),
+            [
+                "schema_version",
+                "kind",
+                "version",
+                "platform",
+                "status",
+                "inspection",
+                "mutation_access",
+                "checks",
+            ]
+            .into_iter()
+            .map(str::to_owned)
+            .collect()
+        );
+        assert_eq!(value["schema_version"], 1);
+        assert_eq!(value["kind"], "kitrove_support");
+        assert_eq!(value["version"], env!("CARGO_PKG_VERSION"));
+        assert_eq!(
+            value["platform"],
+            serde_json::json!({ "os": std::env::consts::OS, "arch": std::env::consts::ARCH })
+        );
+        assert_eq!(
+            value["status"],
+            if lock_is_missing {
+                "needs_attention"
+            } else {
+                "checks_passed"
+            }
+        );
+        assert_eq!(value["inspection"], "unlocked");
+        assert_eq!(value["mutation_access"], "not_tested");
+        let checks = value["checks"].as_array().unwrap();
+        assert!(checks.iter().any(|check| {
+            check["stage"] == "portable_lock"
+                && check["code"]
+                    == if lock_is_missing {
+                        "lock_missing"
+                    } else {
+                        "lock_in_sync"
+                    }
+        }));
+        for check in checks {
+            assert_eq!(
+                keys(check),
+                ["role", "stage", "status", "code"]
+                    .into_iter()
+                    .map(str::to_owned)
+                    .collect()
+            );
+        }
+        assert_eq!(snapshot(&fixture.root), before);
+    }
+}
+
+#[test]
+fn support_report_refuses_multiple_output_formats() {
+    let fixture = Fixture::new();
+    let before = snapshot(&fixture.root);
+    for flags in [
+        ["--json", "--support-report"],
+        ["--support-report", "--json"],
+        ["--support-report", "--support-report"],
+    ] {
+        let output = fixture
+            .command()
+            .arg("doctor")
+            .args(flags)
+            .output()
+            .unwrap();
+        assert_eq!(output.status.code(), Some(2));
+        assert!(output.stdout.is_empty());
+    }
+    assert_eq!(snapshot(&fixture.root), before);
+}
+
+#[test]
 fn doctor_closed_json_is_read_only_and_redacted() {
     let fixture = Fixture::new();
     let before = snapshot(&fixture.root);
@@ -424,7 +531,8 @@ fn doctor_help_is_static_with_unusable_roots_and_rejects_extra_flags() {
         assert_eq!(output.status.code(), Some(0));
         assert!(output.stderr.is_empty());
         let text = String::from_utf8(output.stdout).unwrap();
-        assert!(text.contains("kitrove doctor [--environment <path>] [--json]"));
+        assert!(text.contains("kitrove doctor [--environment <path>] [--json | --support-report]"));
+        assert!(text.contains("without counts or item details"));
         assert!(text.contains("Default collection: ~/Kitrove"));
         assert!(text.lines().count() <= 8);
         assert!(!text.contains(CANARY));

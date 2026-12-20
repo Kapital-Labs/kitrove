@@ -648,7 +648,7 @@ function renderDetail(row) {
     const details = node("div");
     detail.append(node("p", row.direct_member_count + " direct members"), details);
     api("pack/" + pathPart(row.id)).then(data => {
-      if (current === selectionRevision) details.append(jsonDetails(data));
+      if (current === selectionRevision) details.append(packContents(data), jsonDetails(data));
     }).catch(error => { if (current === selectionRevision) details.append(node("p", error.message, "bad")); });
   }
   const tool = node("select");
@@ -743,6 +743,61 @@ async function showComparison(target, outcome, selection) {
   }
 }
 
+function packContents(inspection, previous) {
+  const contents = node("section");
+  const list = node("ul", undefined, "facts preview-list");
+  const old = new Map((previous?.components || []).map(item => [item.id, item.revision]));
+  for (const item of inspection.components) {
+    const line = node("li");
+    const labels = [item.id, item.asset_kind || "pack"];
+    if (previous !== undefined) {
+      labels.push(!old.has(item.id) ? "New" : old.get(item.id) === item.revision ? "Unchanged" : "Changed");
+    }
+    line.append(node("strong", labels.join(" · ")));
+    const member = inspection.member_details?.[item.id];
+    if (member) appendPackMemberDetails(line, member, item.compatibility || {});
+    old.delete(item.id);
+    list.append(line);
+  }
+  for (const id of old.keys()) list.append(node("li", id + " · Not in the source revision"));
+  contents.append(node("h3", "Pack contents"), list,
+    node("p", "Declarations describe captured content. License validity, installed requirements and trust are separate checks.", "muted"));
+  return contents;
+}
+
+function appendPackMemberDetails(line, member, compatibility) {
+  line.append(node("div", member.content_class.replaceAll("_", " ") +
+    (member.required_bindings.length ? " · Local bindings: " + member.required_bindings.join(", ") : ""), "muted breakable"));
+  const fields = member.declarations;
+  if (fields.status === "verified_portable") {
+    line.append(node("div", "Declared license: " + (fields.license ?? "Not declared"), "breakable"),
+      node("div", "Declared environment: " + (fields.compatibility ?? "Not declared"), "breakable"));
+  } else {
+    const reasons = {
+      no_portable_skill: "no supported portable skill",
+      unavailable: "metadata not available within inspection limits",
+      inspection_limit: "inspection limit"
+    };
+    line.append(node("div", "License and environment: Unknown (" + reasons[fields.status] + ")", "muted"));
+  }
+  if (Object.keys(compatibility).length) {
+    line.append(node("div", Object.entries(compatibility).map(([tool, value]) =>
+      (labels[tool] || tool) + " " + value.fidelity).join(" · "), "muted"));
+  }
+  if (member.origins.length) {
+    const origins = node("details");
+    origins.append(node("summary", "Recorded member origins"));
+    for (const origin of member.origins) {
+      origins.append(node("div", origin.variant + " · " + origin.source + (origin.scope ? " (" + origin.scope + ")" : ""), "breakable"),
+        node("div", "Source revision: " + origin.revision, "muted breakable"),
+        node("div", "Exact source hash: " + origin.exact_source_hash, "muted breakable"));
+    }
+    line.append(origins);
+  } else {
+    line.append(node("div", "Member origins: Unknown", "muted"));
+  }
+}
+
 async function renderSourcePack(row, selection) {
   const content = node("div");
   detail.append(content);
@@ -760,20 +815,7 @@ async function renderSourcePack(row, selection) {
     if (row.required_bindings.length) {
       content.append(node("p", row.required_bindings.length + " named bindings require local configuration.", "muted"));
     }
-    const old = new Map((current?.components || []).map(item => [item.id, item.revision]));
-    const list = node("ul", undefined, "facts preview-list");
-    for (const item of incoming.components) {
-      const change = !old.has(item.id) ? "New" : old.get(item.id) === item.revision ? "Unchanged" : "Changed";
-      const line = node("li", [item.id, item.asset_kind || "pack", change].join(" · "));
-      if (item.compatibility) {
-        line.append(node("div", Object.entries(item.compatibility).map(([tool, value]) =>
-          labels[tool] + " " + value.fidelity).join(" · "), "muted"));
-      }
-      old.delete(item.id);
-      list.append(line);
-    }
-    for (const id of old.keys()) list.append(node("li", id + " · Not in the source revision"));
-    content.append(node("h3", "Pack contents"), list);
+    content.append(packContents(incoming, current));
     if (current) {
       content.append(node("p", current.pack.revision === row.revision ? "This exact revision is already saved." :
         "A different revision is saved. This review does not replace it. Use collection sync or the supported pack rollback workflow when appropriate.", "muted"));

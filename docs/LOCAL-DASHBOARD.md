@@ -38,12 +38,23 @@ kitrove ui --environment "$HOME/Kitrove"
   preview undo. It removes only that unchanged placement.
 - **Pack sources** lets you review an exact pack revision from a known
   backend. See its origin, included items, recorded tool compatibility and
-  differences from a saved revision. Importing a new pack saves it without
-  placing anything in a tool. A different saved revision is not replaced here.
+  differences from a saved revision. Saved packs and pack source previews also
+  show each asset's recorded source revisions, content class, local binding
+  names, and license and environment declarations from verified portable skill
+  content where available. Review these declarations before importing or
+  placing a pack. Importing a new pack saves it without placing anything in a
+  tool. To change an already saved revision, use collection sync or the
+  supported pack rollback workflow.
 - **Health and trust** shows storage checks and existing local script decisions.
 - **Share and recover** can preview synchronization with an existing shared
   folder or Git backend selected at startup. It also points to the terminal
   workflows for script approval and recovery.
+
+Declaration inspection reads up to 16 portable skill objects of at most 2 MiB
+each. Larger packs and inaccessible metadata show the affected declarations as
+unknown. A license declaration records the captured skill's own statement.
+Environment declarations are descriptive text. Installation and trust still
+require their own review.
 
 Each change requires its own preview and confirmation. A changed collection or
 destination may require a fresh preview. Kitrove uses the same storage,
