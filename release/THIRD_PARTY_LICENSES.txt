@@ -532,10 +532,10 @@ Source: registry+https://github.com/rust-lang/crates.io-index
 Crate SHA-256: 92773504d58c093f6de2459af4af33faa518c13451eb8f2b5698ed3d36e7c813
   SHA-256:a2010f343487d3f7618affe54f789f5487602331c0a8d03f49e9a7c547cf0499	LICENSE
 
-Package: ecdsa 0.17.0
+Package: ecdsa 0.17.1
 Declared license: Apache-2.0 OR MIT
 Source: registry+https://github.com/rust-lang/crates.io-index
-Crate SHA-256: c0681a4fc24c767085329728d8dfba959af91228aa4610cca4f8ce317ba46ae0
+Crate SHA-256: b31635845eb6b8be1cc614f7362b617641f5cac177e88da15cc759461c832d53
   SHA-256:78779d420019e6b4630376af8e86b6b335ee8a2f89ede6e0411e0469a326aaa4	LICENSE-APACHE
   SHA-256:9aa4f92bfcde293ebeca9e2379fa18d1d61f000977da144c7b74c2986c9b6466	LICENSE-MIT
 
@@ -552,10 +552,10 @@ Source: registry+https://github.com/rust-lang/crates.io-index
 Crate SHA-256: 6ebaa1a2bf1290ab3bfe5a7b771d050ebffab2711c19a81691c683a5144a25de
   SHA-256:7a313964a6e050794d2ad57f4863c11f6bbe055c0ae6ce2cf3b9fc45150bada3	LICENSE
 
-Package: elliptic-curve 0.14.1
+Package: elliptic-curve 0.14.3
 Declared license: Apache-2.0 OR MIT
 Source: registry+https://github.com/rust-lang/crates.io-index
-Crate SHA-256: 9d65aa39b3a5c1c9c1b745c9a019234bb7a21b77abcb4f4d266d706e2d577d65
+Crate SHA-256: 900f37e7e18d74a2347389af6cd69e3a30d5cc9e697f40004865679aa75e9c7c
   SHA-256:a9040321c3712d8fd0b09cf52b17445de04a23a10165049ae187cd39e5c86be5	LICENSE-APACHE
   SHA-256:d8c4ab431f20da8452c9a217084163822e5fd9d134e1343903c929f2859fc8fd	LICENSE-MIT
 
@@ -1288,10 +1288,10 @@ Crate SHA-256: d17b851e6b3e378ab4ecb07fa2ed23f4d15f075735f8fec9fa1e7bdce5f8301f
   SHA-256:a9040321c3712d8fd0b09cf52b17445de04a23a10165049ae187cd39e5c86be5	LICENSE-APACHE
   SHA-256:02168781a5b59970e3da1784d2eb69f432598a3757f283dbffdafd9d483a9113	LICENSE-MIT
 
-Package: p521 0.14.0
+Package: p521 0.14.1
 Declared license: Apache-2.0 OR MIT
 Source: registry+https://github.com/rust-lang/crates.io-index
-Crate SHA-256: 4ad64cc32c2dc466317c12ee5853e61f159f9eab1fe7efade0395dc2e7b43449
+Crate SHA-256: 8e6634cd83c1e13e476d1ffefb06c9c070ec60c3f556cd6f5191fe495759dc08
   SHA-256:a9040321c3712d8fd0b09cf52b17445de04a23a10165049ae187cd39e5c86be5	LICENSE-APACHE
   SHA-256:d8c4ab431f20da8452c9a217084163822e5fd9d134e1343903c929f2859fc8fd	LICENSE-MIT
 
@@ -1724,24 +1724,24 @@ Crate SHA-256: 8a7852d02fc848982e0c167ef163aaff9cd91dc640ba85e263cb1ce46fae51cd
   SHA-256:62c7a1e35f56406896d7aa7ca52d0cc0d272ac022b5d2796e7d6905db8a3636a	LICENSE-APACHE
   SHA-256:23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3	LICENSE-MIT
 
-Package: serde 1.0.229
+Package: serde 1.0.230
 Declared license: MIT OR Apache-2.0
 Source: registry+https://github.com/rust-lang/crates.io-index
-Crate SHA-256: 4148590afebada386688f18773da617792bf2ef03ffc1e4cbd2b1d45b023e0ba
+Crate SHA-256: 8437a8b4601ee770ce0c773480d21c760ee62f8fd64acfa662c4ab70a984f7a9
   SHA-256:62c7a1e35f56406896d7aa7ca52d0cc0d272ac022b5d2796e7d6905db8a3636a	LICENSE-APACHE
   SHA-256:23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3	LICENSE-MIT
 
-Package: serde_core 1.0.229
+Package: serde_core 1.0.230
 Declared license: MIT OR Apache-2.0
 Source: registry+https://github.com/rust-lang/crates.io-index
-Crate SHA-256: 67dca2c9c51e58a4791a4b1ed58308b39c64224d349a935ab5039aa360942a48
+Crate SHA-256: 10d1b8f4d9b0d838d1d99669695e4f1624eee663c864b8082bf19e9ee97d9d28
   SHA-256:62c7a1e35f56406896d7aa7ca52d0cc0d272ac022b5d2796e7d6905db8a3636a	LICENSE-APACHE
   SHA-256:23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3	LICENSE-MIT
 
-Package: serde_derive 1.0.229
+Package: serde_derive 1.0.230
 Declared license: MIT OR Apache-2.0
 Source: registry+https://github.com/rust-lang/crates.io-index
-Crate SHA-256: e7a5d71263a5a7d47b41f6b3f06ba276f10cc18b0931f1799f710578e2309348
+Crate SHA-256: b0ae7ca74a3d1f19b1f0505dd53c9be96d8f4b54175516764124da7422cfb85e
   SHA-256:62c7a1e35f56406896d7aa7ca52d0cc0d272ac022b5d2796e7d6905db8a3636a	LICENSE-APACHE
   SHA-256:23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3	LICENSE-MIT
 
