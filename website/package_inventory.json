@@ -3,17 +3,17 @@
   "files": [
     {
       "path": "packages/apt/dists/preview/InRelease",
-      "sha256": "69daf20d2a61cbfdfa4607959dd7737b0f2efff5c0d77cadb4cbbc693e1c05a9",
+      "sha256": "5cecabed2bff929f1084fabf1df174d48ac9e5ff48b4bd552273e85c9c11a500",
       "size": 2042
     },
     {
       "path": "packages/apt/dists/preview/Release",
-      "sha256": "e5a04bd4e021f010e08e961f11ba73ba10c8d47912c69bb76e849b0f7fdfc8cf",
+      "sha256": "11c5f63834af2dbb18d7c6b73ed77a4c5885fe6fbe62554a0762a24dda9c2660",
       "size": 1123
     },
     {
       "path": "packages/apt/dists/preview/Release.gpg",
-      "sha256": "2833ec3b095b92b79a5b5c608d50118a65efa189d4d016fa2818a3c93c99d605",
+      "sha256": "0c7091420809a652628f53242adedea2a91a5ce1c253bd16338156036acec7e8",
       "size": 870
     },
     {
@@ -58,12 +58,12 @@
     },
     {
       "path": "packages/rpm/repodata/repomd.xml",
-      "sha256": "b7fdbb649fceca56e9e3d5f8f45f3334c824263d9be208466b4c78a3fc18c584",
+      "sha256": "ca618879e0f04c6bf10b6ffd0dd02e272f3f454f6b145dd4797a6c3f46fadbc5",
       "size": 1549
     },
     {
       "path": "packages/rpm/repodata/repomd.xml.asc",
-      "sha256": "78c30e4057a583d830d2d7a210a71f8930fbd9e1c99cb2e6c56319c55e6b596f",
+      "sha256": "f4b71b4ce8a1e9d43292c42850f339cc6288f86939972b21b06d845cc375969e",
       "size": 870
     }
   ]
