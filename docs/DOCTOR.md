@@ -94,8 +94,14 @@ A later filesystem change or operating-system refusal can still stop an apply.
 
 ## Sharing a report
 
-Share the ordinary report first; it includes the cleanup identity component.
-Use `--json` when support needs the full structured observations. The versioned report
+Use `kitrove doctor --support-report` for a small JSON report to review and share
+yourself. It includes the Kitrove version, OS family, CPU architecture and fixed
+check codes. It omits collection counts, cleanup item numbers and details, paths,
+account or machine identifiers, and content. It prints locally and never sends
+or saves the report. For another collection, add the usual `--environment` option.
+
+The ordinary report includes cleanup identity details if support needs them.
+Use `--json` for the full structured observations. The versioned report
 contains the public CLI version, fixed roles/checks/statuses/codes and bounded
 counts. RC5.19 emitted schema 1 and RC5.20 emits schema 2.
 RC5.21 uses `schema_version: 3`. Version 2 retains the existing fields

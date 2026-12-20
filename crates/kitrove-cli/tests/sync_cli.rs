@@ -21,6 +21,56 @@ use kitrove_model::{
 };
 use serde_json::Value;
 
+#[test]
+fn ssh_configuration_error_is_actionable_without_changing_the_json_contract() {
+    let fixture = kitrove_testkit::trusted_tempdir(".kitrove-ssh-config-error-");
+    let root = fixture.path().canonicalize().unwrap();
+    let home = root.join("home");
+    fs::create_dir(&home).unwrap();
+    let known_hosts = root.join("private-diagnostic-path-canary");
+    let invoke = |json_errors| {
+        let mut command = Command::new(env!("CARGO_BIN_EXE_kitrove"));
+        command
+            .env_clear()
+            .current_dir(&root)
+            .env("HOME", &home)
+            .env("USERPROFILE", &home)
+            .env("LOCALAPPDATA", home.join("local-app-data"))
+            .env("KITROVE_STATE_HOME", root.join("private-state"));
+        if json_errors {
+            command.arg("--json-errors");
+        }
+        command
+            .args(["sync", "plan", "--ssh", "not-an-ssh-url", "--known-hosts"])
+            .arg(&known_hosts)
+            .stdin(Stdio::null())
+            .output()
+            .unwrap()
+    };
+
+    let human = invoke(false);
+    assert_eq!(human.status.code(), Some(1));
+    assert!(human.stdout.is_empty());
+    let error = std::str::from_utf8(&human.stderr).unwrap();
+    assert!(error.contains("error[sync.backend_failed]"));
+    assert!(error.contains("SSH repository URL"));
+    assert!(!error.contains("private-diagnostic-path-canary"));
+    assert!(!error.contains("not-an-ssh-url"));
+
+    let machine = invoke(true);
+    assert_eq!(machine.status.code(), Some(1));
+    assert!(machine.stdout.is_empty());
+    assert_eq!(
+        serde_json::from_slice::<Value>(&machine.stderr).unwrap(),
+        serde_json::json!({
+            "schema_version": 1,
+            "exit_code": 1,
+            "error": { "code": "sync.backend_failed" }
+        })
+    );
+    assert!(!known_hosts.exists());
+}
+
 struct Machine {
     environment: PathBuf,
     state: PathBuf,

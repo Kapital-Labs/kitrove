@@ -166,7 +166,10 @@ const TOPICS: &[Topic] = &[
     topic!(
         "pack inspect",
         "Show a pack and its contents",
-        "  kitrove pack inspect --pack ID [--environment PATH] [--json]"
+        "  kitrove pack inspect --pack ID [--environment PATH] [--json]",
+        "",
+        "Text output includes recorded member origins, binding names and portable",
+        "skill declarations when available. JSON reports manifest authority."
     ),
     topic!(
         "pack discover",
@@ -334,7 +337,12 @@ pub(crate) fn error_hint(arguments: &[OsString]) -> String {
 pub(crate) fn reference() -> String {
     use std::fmt::Write as _;
     let mut reference = INDEX.to_owned();
-    reference.push_str("\nAutomation: use --json for results when supported. Put --json-errors\n                        before the command for structured errors on stderr.\n");
+    reference.push_str(concat!(
+        "\nAutomation: use --json for results when supported. Put --json-errors\n",
+        "before the command for structured errors on stderr.\n",
+        "Put --non-interactive after optional --json-errors and before the command\n",
+        "to refuse prompts and require explicit previews or exact approvals.\n",
+    ));
     for topic in TOPICS {
         writeln!(reference, "\nkitrove {}\n{}", topic.path, topic.text)
             .expect("writing to a string cannot fail");

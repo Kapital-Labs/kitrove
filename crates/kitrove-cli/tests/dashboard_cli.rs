@@ -933,7 +933,11 @@ fn dashboard_imports_an_exact_pack_and_connects_an_independent_collection() {
     fs::create_dir(&remote).unwrap();
     let native = root.join("pack-author/home/.claude/skills/fixture-skill");
     fs::create_dir_all(&native).unwrap();
-    fs::write(native.join("SKILL.md"), batch_source("fixture-skill")).unwrap();
+    fs::write(
+        native.join("SKILL.md"),
+        "---\nname: fixture-skill\ndescription: Synthetic pack fixture.\nlicense: MIT\ncompatibility: Requires Git.\n---\nCheck only the disposable example.\n",
+    )
+    .unwrap();
     let author = Dashboard::start(
         machine_command(&root, "pack-author")
             .args(["ui", "--sync-folder"])
@@ -983,6 +987,21 @@ fn dashboard_imports_an_exact_pack_and_connects_an_independent_collection() {
         .find(|component| component["id"] == "fixture-skill")
         .unwrap();
     assert!(skill["compatibility"]["pi"].is_object());
+    let member = &info["incoming"]["member_details"]["fixture-skill"];
+    assert_eq!(member["content_class"], pack["content_class"]);
+    assert_eq!(member["required_bindings"], serde_json::json!([]));
+    assert_eq!(member["declarations"]["status"], "verified_portable");
+    assert_eq!(member["declarations"]["license"], "MIT");
+    assert_eq!(member["declarations"]["compatibility"], "Requires Git.");
+    assert_eq!(member["origins"][0]["variant"], "portable");
+    assert_eq!(member["origins"][0]["scope"], "user");
+    assert!(
+        member["origins"][0]["source"]
+            .as_str()
+            .unwrap()
+            .starts_with("harness:claude:")
+    );
+    assert_eq!(member["origins"][1]["variant"], "native/claude");
     let bad = kitrove_model::ContentHash::digest(b"not this revision");
     assert_eq!(
         reader
@@ -1008,6 +1027,25 @@ fn dashboard_imports_an_exact_pack_and_connects_an_independent_collection() {
         "fixture-pack"
     );
     assert!(!root.join("pack-reader/home/.agents/skills").exists());
+    let local = reader.get("/api/pack/fixture-pack");
+    assert_eq!(local["member_details"]["fixture-skill"], *member);
+    let text_output = machine_command(&root, "pack-reader")
+        .args(["pack", "inspect", "--pack", "fixture-pack"])
+        .output()
+        .unwrap();
+    assert!(text_output.status.success(), "{text_output:?}");
+    let text = String::from_utf8(text_output.stdout).unwrap();
+    assert!(text.contains("portable skill license declaration: MIT"));
+    assert!(text.contains("portable skill environment declaration: Requires Git."));
+    assert!(text.contains("native/claude origin: harness:claude:"));
+    let json_output = machine_command(&root, "pack-reader")
+        .args(["pack", "inspect", "--pack", "fixture-pack", "--json"])
+        .output()
+        .unwrap();
+    assert!(json_output.status.success(), "{json_output:?}");
+    let public: Value = serde_json::from_slice(&json_output.stdout).unwrap();
+    assert!(public.get("member_details").is_none());
+    assert!(public["components"][0].get("compatibility").is_none());
     let other = Dashboard::start(
         machine_command(&root, "other-computer")
             .args(["ui", "--sync-folder"])
@@ -1036,4 +1074,28 @@ fn dashboard_imports_an_exact_pack_and_connects_an_independent_collection() {
         .unwrap();
     assert!(!embedded.status.success());
     assert!(!String::from_utf8_lossy(&embedded.stderr).contains("should-not-echo"));
+
+    // Missing or unverified local bytes cannot turn a declaration into a claim.
+    let collection = root.join("pack-reader/collection");
+    let manifest_path = collection.join("kitrove.toml");
+    let manifest_bytes = fs::read_to_string(&manifest_path).unwrap();
+    let manifest = kitrove_model::EnvironmentManifest::from_toml(&manifest_bytes).unwrap();
+    let id = kitrove_model::AssetId::parse("fixture-skill").unwrap();
+    let portable = manifest.assets[&id].portable.as_ref().unwrap();
+    let object = collection.join(portable.root.as_str());
+    let retained = root.join("retained-portable-object");
+    fs::rename(&object, &retained).unwrap();
+    let unavailable = reader.get("/api/pack/fixture-pack");
+    assert_eq!(
+        unavailable["member_details"]["fixture-skill"]["declarations"]["status"],
+        "unavailable"
+    );
+    assert!(
+        unavailable["member_details"]["fixture-skill"]["declarations"]
+            .get("license")
+            .is_none()
+    );
+    assert!(!object.exists());
+    assert_eq!(fs::read_to_string(&manifest_path).unwrap(), manifest_bytes);
+    fs::rename(retained, object).unwrap();
 }

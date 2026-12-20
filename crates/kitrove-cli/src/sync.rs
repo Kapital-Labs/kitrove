@@ -918,11 +918,56 @@ const fn disposition(value: SyncDisposition) -> &'static str {
     }
 }
 
-pub(crate) fn backend_error(_: kitrove_core::BackendError) -> CliError {
-    CliError::new(
-        "sync.backend_failed",
-        "the filesystem synchronization backend failed safely",
-    )
+pub(crate) fn backend_error(error: kitrove_core::BackendError) -> CliError {
+    CliError::new("sync.backend_failed", backend_failure_message(error.code()))
+}
+
+// Only compiled descriptions are allowed here. Keep the existing JSON error code
+// and never render a URL, local path, credential, or server response.
+fn backend_failure_message(code: &str) -> &'static str {
+    match code {
+        "sync_backend.git_ssh_url_invalid" | "sync_backend.ssh_configuration_invalid" => {
+            "Check the SSH repository URL and provide an absolute --known-hosts path."
+        }
+        "sync_backend.ssh_host_key_changed" => {
+            "The SSH host key does not match the saved key. Verify the fingerprint with the Git provider or administrator before changing it."
+        }
+        "sync_backend.ssh_host_unknown" | "sync_backend.ssh_known_hosts_missing" => {
+            "No verified SSH host key was found. Confirm the fingerprint with the Git provider or administrator before adding it to known_hosts."
+        }
+        "sync_backend.ssh_known_hosts_limit"
+        | "sync_backend.ssh_known_hosts_invalid"
+        | "sync_backend.ssh_known_hosts_unsupported"
+        | "sync_backend.ssh_known_hosts_ambiguous"
+        | "sync_backend.ssh_known_hosts_unsafe" => {
+            "Kitrove could not verify the SSH known_hosts file. Check the selected file and verify the host fingerprint independently."
+        }
+        "sync_backend.ssh_authentication_failed" => {
+            "SSH authentication failed. Check that the SSH agent holds a key with access to the Git repository."
+        }
+        "sync_backend.ssh_transport_failed" => {
+            "Kitrove could not complete the SSH connection. Check the repository URL and whether the Git host is reachable."
+        }
+        "sync_backend.ssh_runtime_failed" => {
+            "Kitrove could not start its local SSH connection. Run sync from a standalone Kitrove command."
+        }
+        "sync_backend.git_url_invalid" => {
+            "Use the Git HTTPS repository URL without a username or token in the URL."
+        }
+        "sync_backend.git_authentication_failed" => {
+            "Git HTTPS authentication failed. Check the configured credentials and repository access."
+        }
+        "sync_backend.git_transport_failed" => {
+            "Kitrove could not complete the Git HTTPS connection. Check the repository URL and whether the Git host is reachable."
+        }
+        "sync_backend.filesystem_io" => {
+            "Kitrove could not access the shared folder. Check that it is available and that your account can access it."
+        }
+        "sync_backend.invalid_remote" => {
+            "Kitrove could not verify the shared folder. Check that you selected the intended Kitrove sync folder. Leave its files in place."
+        }
+        _ => "Kitrove could not complete synchronization safely.",
+    }
 }
 
 fn base_error(error: kitrove_core::SyncBaseStoreError) -> CliError {
@@ -966,6 +1011,32 @@ mod tests {
 
     use kitrove_agent_skills::{CapturedFile, CapturedTree, FileMode, StoredSkillTree, hash_tree};
     use kitrove_model::{ObjectDescriptor, PortablePath, RemoteRevision, SnapshotObjectKind};
+
+    #[test]
+    fn backend_directions_use_closed_categories_and_refuse_unrecognized_text() {
+        let cases = [
+            ("sync_backend.ssh_authentication_failed", "SSH agent"),
+            ("sync_backend.ssh_host_key_changed", "before changing it"),
+            ("sync_backend.ssh_host_unknown", "before adding it"),
+            (
+                "sync_backend.git_authentication_failed",
+                "Git HTTPS authentication",
+            ),
+            ("sync_backend.filesystem_io", "shared folder"),
+            ("sync_backend.invalid_remote", "Leave its files in place"),
+            (
+                "sync_backend.ssh_runtime_failed",
+                "standalone Kitrove command",
+            ),
+        ];
+        for (code, hint) in cases {
+            assert!(backend_failure_message(code).contains(hint), "{code}");
+        }
+        assert_eq!(
+            backend_failure_message("https://secret-canary.example/repo"),
+            "Kitrove could not complete synchronization safely."
+        );
+    }
 
     #[test]
     fn change_summary_includes_deletions_and_both_sides() {

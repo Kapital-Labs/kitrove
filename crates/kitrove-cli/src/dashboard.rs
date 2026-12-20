@@ -19,14 +19,14 @@ use serde_json::{Value, json};
 
 use crate::args::{
     AdoptArgs, ApprovalMode, CliError, DashboardArgs, EnvironmentArgs, MaterializeArgs,
-    PackAdoptArgs, PackDiscoverArgs, PackInspectArgs, RemoveArgs, ScanArgs, SyncArgs,
-    SyncRemoteArgs, TrustAuditArgs, tier_one_harnesses,
+    PackAdoptArgs, PackDiscoverArgs, RemoveArgs, ScanArgs, SyncArgs, SyncRemoteArgs,
+    TrustAuditArgs, tier_one_harnesses,
 };
 use crate::doctor::run_doctor;
 use crate::materialize::{run_confirmed_guided_apply, run_guided_plan};
 use crate::pack::{
-    adopt_pack_at_revision, dashboard_pack_inspection, run_pack_discover, run_pack_inspect,
-    run_pack_list,
+    adopt_pack_at_revision, dashboard_pack_inspection, dashboard_saved_pack_inspection,
+    run_pack_discover, run_pack_list,
 };
 use crate::portable::{CompletedCommand, load_manifest, run_adopt, run_status};
 use crate::registry::try_tier_one_registry;
@@ -258,12 +258,9 @@ impl Dashboard {
                         tool_status::read(self.root()?, &self.scan, &self.registry, scope)
                     }
                     ["", "api", "pack", id] => {
-                        self.root()?;
-                        decode(run_pack_inspect(PackInspectArgs {
-                            pack_id: asset_id(id)?,
-                            environment: self.scan.environment.clone(),
-                            json: true,
-                        })?)
+                        let root = self.root()?;
+                        let manifest = load_manifest(root)?;
+                        dashboard_saved_pack_inspection(root, &manifest, &asset_id(id)?)
                     }
                     ["", "api", "compare", id, tool, scope] => {
                         let id = asset_id(id)?;
@@ -286,13 +283,10 @@ impl Dashboard {
                             &id,
                             &revision,
                         )?;
-                        let current = load_manifest(self.root()?)?;
+                        let root = self.root()?;
+                        let current = load_manifest(root)?;
                         let local = if current.packs.contains_key(&id) {
-                            Some(decode(run_pack_inspect(PackInspectArgs {
-                                pack_id: id,
-                                environment: self.scan.environment.clone(),
-                                json: true,
-                            })?)?)
+                            Some(dashboard_saved_pack_inspection(root, &current, &id)?)
                         } else {
                             None
                         };

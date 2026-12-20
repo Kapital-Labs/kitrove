@@ -10,7 +10,7 @@ use kitrove_core::{
 };
 use serde_json::{Value, json};
 
-use crate::args::{CliError, EnvironmentArgs};
+use crate::args::{CliError, DoctorArgs, DoctorOutput, EnvironmentArgs};
 use crate::portable::{CompletedCommand, load_manifest};
 use crate::scan::{
     read_portable_text, resolve_inspection_home_root, resolve_required_environment_root,
@@ -58,9 +58,12 @@ impl Check {
         }
     }
 
+    fn support_encoded(&self) -> Value {
+        json!({"role":self.role,"stage":self.stage,"status":self.status,"code":self.code})
+    }
+
     fn encoded(&self) -> Value {
-        let mut value =
-            json!({"role":self.role,"stage":self.stage,"status":self.status,"code":self.code});
+        let mut value = self.support_encoded();
         if let Some(count) = self.count {
             value["count"] = json!(count);
         }
@@ -103,6 +106,17 @@ pub(crate) fn recovery_locations(explicit: Option<&Path>) -> Result<(PathBuf, Pa
 }
 
 pub(crate) fn run_doctor(arguments: EnvironmentArgs) -> Result<CompletedCommand, CliError> {
+    run_doctor_command(DoctorArgs {
+        environment: arguments.environment,
+        output: if arguments.json {
+            DoctorOutput::Json
+        } else {
+            DoctorOutput::Human
+        },
+    })
+}
+
+pub(crate) fn run_doctor_command(arguments: DoctorArgs) -> Result<CompletedCommand, CliError> {
     let (inspection, mutation_access, checks) = match locations(arguments.environment.as_deref()) {
         Err(check) => ("unlocked", "not_tested", vec![check]),
         Ok((home, collection, state)) => {
@@ -142,26 +156,35 @@ pub(crate) fn run_doctor(arguments: EnvironmentArgs) -> Result<CompletedCommand,
         }
     };
     let attention = checks.iter().any(Check::attention);
-    let output = if arguments.json {
-        format!(
-            "{}\n",
-            serde_json::to_string(&json!({
-                "schema_version":3,"version":env!("CARGO_PKG_VERSION"),
-                "inspection":inspection,"mutation_access":mutation_access,
-                "checks":checks.iter().map(Check::encoded).collect::<Vec<_>>(),
-            }))
-            .map_err(|_| CliError::new(
-                "doctor.serialization_failed",
-                "the doctor report could not be serialized"
-            ))?
-        )
-    } else {
-        human_report(&checks, attention)
+    let output = match arguments.output {
+        DoctorOutput::Human => human_report(&checks, attention),
+        DoctorOutput::Json => render_report(json!({
+            "schema_version":3,"version":env!("CARGO_PKG_VERSION"),
+            "inspection":inspection,"mutation_access":mutation_access,
+            "checks":checks.iter().map(Check::encoded).collect::<Vec<_>>(),
+        }))?,
+        DoctorOutput::SupportReport => render_report(json!({
+            "schema_version":1,"kind":"kitrove_support","version":env!("CARGO_PKG_VERSION"),
+            "platform":{"os":std::env::consts::OS,"arch":std::env::consts::ARCH},
+            "status":if attention {"needs_attention"} else {"checks_passed"},
+            "inspection":inspection,"mutation_access":mutation_access,
+            "checks":checks.iter().map(Check::support_encoded).collect::<Vec<_>>(),
+        }))?,
     };
     Ok(CompletedCommand {
         output,
         status: if attention { 3 } else { 0 },
     })
+}
+
+fn render_report(report: Value) -> Result<String, CliError> {
+    Ok(format!(
+        "{}\n",
+        serde_json::to_string(&report).map_err(|_| CliError::new(
+            "doctor.serialization_failed",
+            "the doctor report could not be serialized"
+        ))?
+    ))
 }
 
 fn portable_not_checked() -> Vec<Check> {

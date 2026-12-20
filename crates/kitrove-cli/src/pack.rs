@@ -1,4 +1,5 @@
 use std::fmt::Write as _;
+use std::path::Path;
 
 use kitrove_agent_skills::CaptureLimits;
 use kitrove_core::{
@@ -99,37 +100,11 @@ fn inspect_source<B: SyncBackend>(
             "The source revision changed. Refresh the list of packs.",
         ));
     }
-    let head = history.snapshots().first().ok_or_else(|| {
-        CliError::new(
-            "ui.pack_source_unavailable",
-            "No verified source snapshot is available.",
-        )
-    })?;
-    let manifest = head.snapshot().manifest();
+    let manifest = selected.snapshot().manifest();
     let inspection =
         inspect_pack(manifest, id).map_err(|error| CliError::new(error.code(), error.message()))?;
-    let mut output = serde_json::from_str::<Value>(&render_pack_inspection_json(&inspection)?)
-        .map_err(serialization_error)?;
-    if let Some(components) = output["components"].as_array_mut() {
-        for component in components {
-            let Some(id) = component["id"]
-                .as_str()
-                .and_then(|id| AssetId::parse(id).ok())
-            else {
-                continue;
-            };
-            if let Some(asset) = manifest.assets.get(&id) {
-                component["compatibility"] = json!(
-                    asset
-                        .compatibility
-                        .iter()
-                        .map(|(tool, result)| (tool.as_str().to_owned(), fidelity_json(result)))
-                        .collect::<serde_json::Map<_, _>>()
-                );
-            }
-        }
-    }
-    Ok(output)
+    let evidence = details::remote(&mut read, selected.snapshot(), &inspection);
+    dashboard_inspection_json(&inspection, &evidence)
 }
 
 pub(crate) fn run_pack_adopt(
@@ -257,6 +232,7 @@ fn adopt_with_backend<B: SyncBackend>(
 }
 
 mod authoring;
+mod details;
 mod import_approval;
 pub(crate) use authoring::{run_pack_create, run_pack_update};
 
@@ -385,9 +361,39 @@ pub(crate) fn run_pack_inspect(arguments: PackInspectArgs) -> Result<CompletedCo
     let output = if arguments.json {
         render_pack_inspection_json(&inspection)?
     } else {
-        render_pack_inspection_text(&inspection)
+        let evidence = details::local(&root, &manifest, &inspection);
+        render_pack_inspection_text(&inspection, &evidence)
     };
     Ok(CompletedCommand { output, status: 0 })
+}
+
+/// Enriched human dashboard view; the public JSON contract stays unchanged.
+pub(crate) fn dashboard_saved_pack_inspection(
+    root: &Path,
+    manifest: &EnvironmentManifest,
+    id: &AssetId,
+) -> Result<Value, CliError> {
+    let inspection =
+        inspect_pack(manifest, id).map_err(|error| CliError::new(error.code(), error.message()))?;
+    let evidence = details::local(root, manifest, &inspection);
+    dashboard_inspection_json(&inspection, &evidence)
+}
+
+fn dashboard_inspection_json(
+    inspection: &PackInspection,
+    evidence: &details::InspectionDetails,
+) -> Result<Value, CliError> {
+    let mut output = serde_json::from_str::<Value>(&render_pack_inspection_json(inspection)?)
+        .map_err(serialization_error)?;
+    output["member_details"] = details::as_json(evidence);
+    if let Some(components) = output["components"].as_array_mut() {
+        for (component, row) in inspection.components().iter().zip(components) {
+            if let Some(member) = evidence.get(component.id()) {
+                row["compatibility"] = json!(&member.compatibility);
+            }
+        }
+    }
+    Ok(output)
 }
 
 fn render_pack_list(manifest: &EnvironmentManifest, json_output: bool) -> Result<String, CliError> {
@@ -724,7 +730,10 @@ fn render_pack_inspection_json(inspection: &PackInspection) -> Result<String, Cl
     }))
 }
 
-fn render_pack_inspection_text(inspection: &PackInspection) -> String {
+fn render_pack_inspection_text(
+    inspection: &PackInspection,
+    evidence: &details::InspectionDetails,
+) -> String {
     let pack = inspection.pack();
     let direct_count = inspection
         .components()
@@ -735,8 +744,8 @@ fn render_pack_inspection_text(inspection: &PackInspection) -> String {
         "pack: {}\nrevision: {}\nsource: {}\nsource revision: {}\nexact source hash: {}\ncontent class: {}\ndirect members: {}\ntransitive components: {}\n",
         pack.id,
         pack.content_hash,
-        source_text(&pack.source),
-        pack.revision,
+        crate::scan_display::safe(&source_text(&pack.source)),
+        crate::scan_display::safe(pack.revision.as_str()),
         pack.exact_source_hash,
         content_class(pack.content_class),
         direct_count,
@@ -789,7 +798,11 @@ fn render_pack_inspection_text(inspection: &PackInspection) -> String {
             component.revision(),
         )
         .expect("writing to a string cannot fail");
+        if let Some(member) = evidence.get(component.id()) {
+            details::append_text(&mut output, member);
+        }
     }
+    output.push_str("Skill declarations describe saved content. Verify license terms, installed prerequisites and trust separately.\n");
     output
 }
 
@@ -943,7 +956,8 @@ mod tests {
     fn inspect_text_reports_pack_and_component_authority() {
         let manifest = manifest();
         let inspection = inspect_pack(&manifest, &AssetId::parse("tooling").unwrap()).unwrap();
-        let output = render_pack_inspection_text(&inspection);
+        let evidence = super::details::local(std::path::Path::new("."), &manifest, &inspection);
+        let output = render_pack_inspection_text(&inspection, &evidence);
         assert!(output.contains("pack: tooling\n"));
         assert!(output.contains("direct members: 1\n"));
         assert!(output.contains("component alpha asset/skill direct=true parents=tooling"));

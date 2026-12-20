@@ -10,6 +10,33 @@ They are not included in the immutable published RC4.2 packages. Use a build tha
 contains the corresponding changes on each machine; merging these changes does
 not update installed clients or publish a new release.
 
+## Refuse interactive execution
+
+Use a build that supports the leading `--non-interactive` selector to fail
+before dispatching commands that might prompt, even if stdin is still open:
+
+```sh
+kitrove --json-errors --non-interactive plan --asset review --target codex --json
+```
+
+Place `--non-interactive` after optional `--json-errors`, before the command.
+Use the same selector for the separately approved `--confirm` invocation.
+Interactive setup, Configure, `ui` and operator-only `lock` repair return exit 2
+with `cli.interactive_required`. Scan needs `--json` or `--verbose`. Adoption,
+placement, removal and pack changes require explicit preview or confirmation
+flags. Legacy `--yes` pack authorization is refused. Explicit initialization,
+read-only queries and existing exact-digest trust and recovery commands retain
+their ordinary interfaces. Retained-file preservation is currently macOS-only.
+
+Select `--git-env-credentials` for HTTPS Git operations (including remote pack
+reads). Kitrove uses the existing operation-local credential provider if a
+challenge needs authentication. Existing pinned SSH or filesystem selections
+need no additional flag. The selector prevents Kitrove terminal prompts. SSH
+agent authorization remains subject to the agent provider, so establish
+unattended SSH access separately. An interrupted sync blocks non-interactive `sync apply`
+with `sync.recovery_required`. Use the operator recovery workflow, review the
+outcome, then generate and approve a new plan.
+
 ## Machine-readable failures
 
 Put `--json-errors` first to opt into versioned JSON errors on stderr:
@@ -24,11 +51,12 @@ position is recognized. See [ADR-0057](adr/0057-agent-json-errors.md).
 Nonzero attention/conflict reports can still be structured command results on
 stdout, not error envelopes. Inspect exit status and the appropriate stream.
 Error codes may grow; unknown codes require stopping for review. Never infer
-retry, new approval or additional privilege from an unfamiliar code. This output
-selector does not make legacy interactive flows unattended; use the documented
-preview/exact-confirm forms with closed stdin. Legacy interactive prompts may
-still precede an error on stderr; those flows are not a JSON-only stream. Guided setup, process termination,
-panic and output-stream failure are outside this error-envelope contract.
+retry, new approval or additional privilege from an unfamiliar code. The output
+selector alone does not make legacy interactive flows unattended. Use
+`--non-interactive` with the documented preview/exact-confirm forms and closed
+stdin. Legacy interactive prompts may still precede an error on stderr. Guided
+setup, process termination, panic and output-stream failure are outside this
+error-envelope contract.
 
 Use the field returned by the matching command; these existing JSON contracts
 do not all use the same field name:
@@ -40,6 +68,11 @@ do not all use the same field name:
 | `pack create --plan` or `pack update --plan` | `digest` |
 | `pack adopt --plan` or `pack rollback --plan` | `digest` |
 | `adopt --plan`, including `adopt --update … --plan` | `plan_digest` |
+| `sync plan --json` | `plan_digest` when `status` is `ready` |
+| `trust plan --json` | `plan_digest` when `phase` is `planned` |
+
+A sync report with `status: blocked` lists conflicts and supplies no approval
+digest. Stop for review instead of attempting to confirm it.
 
 ## Preview, approve, apply
 
@@ -137,6 +170,10 @@ ownership where available.
 `sync plan` / `sync apply --confirm` and `trust plan` / `trust apply --confirm`
 already have explicit digest approval. Sync can publish as well as receive.
 Each machine keeps its own credentials, bindings, trust and receipts.
+Human-readable sync errors can point to the SSH host key, authentication, Git
+connection or shared folder. The `--json-errors` contract still reports
+`sync.backend_failed` without connection details. Verify the fingerprint with the
+Git provider or administrator before changing a saved SSH host key.
 
 Pack adopt/rollback also support `--plan` and `--confirm <digest>`, mutually
 exclusive with each other and legacy `--yes`. Repeat the same remote and pack

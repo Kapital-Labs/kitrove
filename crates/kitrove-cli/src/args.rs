@@ -15,7 +15,7 @@ pub(crate) enum Command {
     Adopt(AdoptArgs),
     Remove(RemoveArgs),
     Status(EnvironmentArgs),
-    Doctor(EnvironmentArgs),
+    Doctor(DoctorArgs),
     Dashboard(DashboardArgs),
     Recover(RecoverArgs),
     RecoverHelp,
@@ -49,6 +49,19 @@ pub(crate) enum Command {
 pub(crate) struct EnvironmentArgs {
     pub environment: Option<PathBuf>,
     pub json: bool,
+}
+
+#[derive(Debug)]
+pub(crate) enum DoctorOutput {
+    Human,
+    Json,
+    SupportReport,
+}
+
+#[derive(Debug)]
+pub(crate) struct DoctorArgs {
+    pub environment: Option<PathBuf>,
+    pub output: DoctorOutput,
 }
 
 #[derive(Debug)]
@@ -1158,10 +1171,36 @@ fn parse_doctor(arguments: impl Iterator<Item = OsString>) -> Result<Command, Cl
         .is_some_and(|argument| argument == "--help" || argument == "-h")
     {
         arguments.next();
-        finish_information(arguments, Command::DoctorHelp)
-    } else {
-        parse_environment(arguments, "doctor").map(Command::Doctor)
+        return finish_information(arguments, Command::DoctorHelp);
     }
+    let mut environment = None;
+    let mut output = DoctorOutput::Human;
+    while let Some(argument) = next_utf8(&mut arguments)? {
+        match argument.as_str() {
+            "--environment" => set_environment(&mut environment, &mut arguments)?,
+            "--json" if matches!(output, DoctorOutput::Human) => output = DoctorOutput::Json,
+            "--json" if matches!(output, DoctorOutput::Json) => return Err(repeated_json()),
+            "--support-report" if matches!(output, DoctorOutput::Human) => {
+                output = DoctorOutput::SupportReport;
+            }
+            "--json" | "--support-report" => {
+                return Err(CliError::new(
+                    "cli.doctor_output_conflict",
+                    "use only one of --json and --support-report, and supply it once",
+                ));
+            }
+            _ => {
+                return Err(CliError::new(
+                    "cli.command_argument_unknown",
+                    "the doctor argument is not recognized",
+                ));
+            }
+        }
+    }
+    Ok(Command::Doctor(DoctorArgs {
+        environment,
+        output,
+    }))
 }
 
 fn parse_dashboard(mut arguments: impl Iterator<Item = OsString>) -> Result<Command, CliError> {
@@ -1220,7 +1259,6 @@ fn parse_environment(
                     "cli.command_argument_unknown",
                     match command {
                         "status" => "the status argument is not recognized",
-                        "doctor" => "the doctor argument is not recognized",
                         "pack list" => "the pack list argument is not recognized",
                         _ => "the lock argument is not recognized",
                     },
@@ -1595,7 +1633,7 @@ fn parse_root(value: &str) -> Result<ExplicitRoot, CliError> {
     }
 }
 
-pub(crate) const DOCTOR_HELP: &str = "Kitrove doctor: read-only diagnosis\nUsage: kitrove doctor [--environment <path>] [--json]\nDefault collection: ~/Kitrove\n    --environment <path>  Inspect this collection\n    --json                Emit closed, redacted checks\n    --help, -h            Show this help\nWrite access and lock availability are not tested.\n";
+pub(crate) const DOCTOR_HELP: &str = "Kitrove doctor: read-only diagnosis\nUsage: kitrove doctor [--environment <path>] [--json | --support-report]\nDefault collection: ~/Kitrove\n    --environment <path>  Inspect this collection\n    --json                Emit closed, redacted checks\n    --support-report      Print a smaller report for sharing, without counts or item details\n    --help, -h            Show this help\nWrite access and lock availability are not tested.\n";
 
 #[cfg(test)]
 mod tests {

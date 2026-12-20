@@ -2,6 +2,11 @@
 
 Notable changes to Kitrove are recorded here.
 
+## Unreleased
+
+- Choose `--non-interactive` for scripted CLI calls that must never request
+  terminal confirmation or credentials. Use existing exact-digest approvals.
+
 ## 0.1.7
 
 - Open a local workspace with `kitrove ui`. Review tool status, compare skill

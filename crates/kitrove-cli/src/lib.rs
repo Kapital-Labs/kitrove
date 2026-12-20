@@ -22,6 +22,7 @@ mod doctor;
 mod help;
 mod init;
 mod materialize;
+mod non_interactive;
 mod pack;
 mod portable;
 #[cfg(test)]
@@ -55,7 +56,7 @@ use portable::{run_adopt, run_lock, run_status};
 use registry::try_tier_one_registry;
 use removal::{run_pack_remove, run_remove};
 use scan::run_scan;
-use sync::{run_sync_apply, run_sync_plan};
+use sync::{run_exact_sync_apply, run_sync_apply, run_sync_plan};
 use trust::{run_trust_apply, run_trust_audit, run_trust_plan};
 use version_probe::run_version_probe;
 
@@ -82,9 +83,16 @@ fn run(arguments: impl IntoIterator<Item = OsString>) -> u8 {
     if json_errors {
         arguments.next();
     }
+    let non_interactive = arguments
+        .peek()
+        .is_some_and(|arg| arg == "--non-interactive");
+    if non_interactive {
+        arguments.next();
+    }
     let arguments: Vec<_> = arguments.collect();
     if arguments.is_empty()
         && !json_errors
+        && !non_interactive
         && io::stdin().is_terminal()
         && io::stdout().is_terminal()
     {
@@ -98,7 +106,7 @@ fn run(arguments: impl IntoIterator<Item = OsString>) -> u8 {
         out!("{}", help::reference());
         return 0;
     }
-    let guided_apply = !json_errors && bare_apply_requested(&arguments);
+    let guided_apply = !json_errors && !non_interactive && bare_apply_requested(&arguments);
     let command = match parse_args(arguments.iter().cloned()) {
         Ok(command) => command,
         Err(error) => {
@@ -109,6 +117,13 @@ fn run(arguments: impl IntoIterator<Item = OsString>) -> u8 {
             return 2;
         }
     };
+    if non_interactive && let Err(error) = non_interactive::validate(&command) {
+        report_error(json_errors, error.code, &error, 2);
+        if !json_errors {
+            eprintln!("{}", help::error_hint(&arguments));
+        }
+        return 2;
+    }
     match command {
         Command::Setup => return setup::entry(None, false),
         Command::Configure(arguments) => {
@@ -178,7 +193,7 @@ fn run(arguments: impl IntoIterator<Item = OsString>) -> u8 {
                 return 1;
             }
         },
-        Command::Doctor(arguments) => match doctor::run_doctor(arguments) {
+        Command::Doctor(arguments) => match doctor::run_doctor_command(arguments) {
             Ok(completed) => {
                 out!("{}", completed.output);
                 return completed.status;
@@ -271,7 +286,11 @@ fn run(arguments: impl IntoIterator<Item = OsString>) -> u8 {
                 return 1;
             }
         },
-        Command::SyncApply(arguments) => match run_sync_apply(arguments) {
+        Command::SyncApply(arguments) => match if non_interactive {
+            run_exact_sync_apply(arguments)
+        } else {
+            run_sync_apply(arguments)
+        } {
             Ok(completed) => {
                 out!("{}", completed.output);
                 return completed.status;
