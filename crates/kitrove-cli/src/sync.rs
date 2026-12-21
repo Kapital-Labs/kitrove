@@ -822,6 +822,8 @@ fn summary_changes<K: Ord + std::fmt::Display, V: PartialEq>(
 fn render_ready(plan: &SyncPlan, json_output: bool) -> Result<String, CliError> {
     if json_output {
         let mut encoded = serde_json::to_string_pretty(&json!({
+            "schema_version": 1,
+            "operation": "sync_plan",
             "status": "ready",
             "disposition": disposition(plan.disposition()),
             "plan_digest": plan.digest().as_str(),
@@ -850,6 +852,8 @@ fn render_blocked(
 ) -> Result<String, CliError> {
     if json_output {
         let mut encoded = serde_json::to_string_pretty(&json!({
+            "schema_version": 1,
+            "operation": "sync_plan",
             "status": "blocked",
             "conflicts": conflicts,
         }))
@@ -881,6 +885,8 @@ fn render_applied(
     };
     if json_output {
         let mut encoded = serde_json::to_string_pretty(&json!({
+            "schema_version": 1,
+            "operation": "sync_apply",
             "status": outcome,
             "disposition": disposition(plan.disposition()),
             "plan_digest": plan.digest().as_str(),
@@ -899,8 +905,12 @@ fn render_applied(
 
 fn render_recovered(json_output: bool) -> Result<String, CliError> {
     if json_output {
-        let mut encoded =
-            serde_json::to_string_pretty(&json!({"status": "recovered"})).map_err(render_error)?;
+        let mut encoded = serde_json::to_string_pretty(&json!({
+            "schema_version": 1,
+            "operation": "sync_apply",
+            "status": "recovered",
+        }))
+        .map_err(render_error)?;
         encoded.push('\n');
         Ok(encoded)
     } else {
@@ -1011,6 +1021,23 @@ mod tests {
 
     use kitrove_agent_skills::{CapturedFile, CapturedTree, FileMode, StoredSkillTree, hash_tree};
     use kitrove_model::{ObjectDescriptor, PortablePath, RemoteRevision, SnapshotObjectKind};
+
+    #[test]
+    fn legacy_recovery_result_has_no_new_approval_digest() {
+        let output = render_recovered(true).unwrap();
+        assert_eq!(
+            serde_json::from_str::<serde_json::Value>(&output).unwrap(),
+            json!({
+                "schema_version": 1,
+                "operation": "sync_apply",
+                "status": "recovered"
+            })
+        );
+        assert_eq!(
+            render_recovered(false).unwrap(),
+            "Sync recovered the interrupted transaction.\n"
+        );
+    }
 
     #[test]
     fn backend_directions_use_closed_categories_and_refuse_unrecognized_text() {

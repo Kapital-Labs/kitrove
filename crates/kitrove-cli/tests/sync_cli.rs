@@ -746,7 +746,17 @@ fn two_isolated_machines_publish_then_receive_without_copying_local_state() {
         "{}",
         String::from_utf8_lossy(&plan_a.stderr)
     );
-    assert_eq!(json(&plan_a)["disposition"], "publish");
+    let report_a = json(&plan_a);
+    assert_eq!(report_a["schema_version"], 1);
+    assert_eq!(report_a["operation"], "sync_plan");
+    assert_eq!(report_a["status"], "ready");
+    assert_eq!(report_a["disposition"], "publish");
+    assert!(report_a["upload_objects"].is_u64());
+    assert!(report_a["download_objects"].is_u64());
+    for key in ["items", "packs", "profiles"] {
+        assert!(report_a[key].is_array());
+    }
+    assert!(plan_a.stderr.is_empty());
     machine_a.assert_canaries_absent(&plan_a.stdout);
     machine_a.assert_canaries_absent(&plan_a.stderr);
     assert!(
@@ -766,14 +776,24 @@ fn two_isolated_machines_publish_then_receive_without_copying_local_state() {
             .windows(before_a.len())
             .any(|bytes| bytes == before_a)
     );
-    let digest_a = json(&plan_a)["plan_digest"].as_str().unwrap().to_owned();
+    let digest_a = report_a["plan_digest"].as_str().unwrap().to_owned();
     let apply_a = machine_a.apply(&remote, &digest_a);
     assert!(
         apply_a.status.success(),
         "{}",
         String::from_utf8_lossy(&apply_a.stderr)
     );
-    assert_eq!(json(&apply_a)["status"], "committed");
+    assert_eq!(
+        json(&apply_a),
+        serde_json::json!({
+            "schema_version": 1,
+            "operation": "sync_apply",
+            "status": "committed",
+            "disposition": "publish",
+            "plan_digest": digest_a,
+        })
+    );
+    assert!(apply_a.stderr.is_empty());
     machine_a.assert_canaries_absent(&apply_a.stdout);
     machine_a.assert_canaries_absent(&apply_a.stderr);
     assert_eq!(
@@ -789,7 +809,17 @@ fn two_isolated_machines_publish_then_receive_without_copying_local_state() {
         "{}",
         String::from_utf8_lossy(&plan_b.stderr)
     );
-    assert_eq!(json(&plan_b)["disposition"], "receive");
+    let report_b = json(&plan_b);
+    assert_eq!(report_b["schema_version"], 1);
+    assert_eq!(report_b["operation"], "sync_plan");
+    assert_eq!(report_b["status"], "ready");
+    assert_eq!(report_b["disposition"], "receive");
+    assert!(report_b["upload_objects"].is_u64());
+    assert!(report_b["download_objects"].is_u64());
+    for key in ["items", "packs", "profiles"] {
+        assert!(report_b[key].is_array());
+    }
+    assert!(plan_b.stderr.is_empty());
     machine_b.assert_canaries_absent(&plan_b.stdout);
     machine_b.assert_canaries_absent(&plan_b.stderr);
     assert_eq!(
@@ -803,14 +833,24 @@ fn two_isolated_machines_publish_then_receive_without_copying_local_state() {
             .windows(before_b.len())
             .any(|bytes| bytes == before_b)
     );
-    let digest_b = json(&plan_b)["plan_digest"].as_str().unwrap().to_owned();
+    let digest_b = report_b["plan_digest"].as_str().unwrap().to_owned();
     let apply_b = machine_b.apply(&remote, &digest_b);
     assert!(
         apply_b.status.success(),
         "{}",
         String::from_utf8_lossy(&apply_b.stderr)
     );
-    assert_eq!(json(&apply_b)["status"], "committed");
+    assert_eq!(
+        json(&apply_b),
+        serde_json::json!({
+            "schema_version": 1,
+            "operation": "sync_apply",
+            "status": "committed",
+            "disposition": "receive",
+            "plan_digest": digest_b,
+        })
+    );
+    assert!(apply_b.stderr.is_empty());
     machine_b.assert_canaries_absent(&apply_b.stdout);
     machine_b.assert_canaries_absent(&apply_b.stderr);
     assert_eq!(
@@ -840,12 +880,41 @@ fn stale_confirmation_and_bootstrap_conflict_are_nonmutating() {
     let machine_b = Machine::new(&root, "machine-b", &different, "B-CANARY");
     let plan_a = machine_a.plan(&remote);
     let digest_a = json(&plan_a)["plan_digest"].as_str().unwrap().to_owned();
+    let before_a = regular_file_map(&machine_a.environment);
 
     let stale = machine_a.apply(&remote, &format!("blake3:{}", "f".repeat(64)));
     assert!(!stale.status.success());
     assert!(String::from_utf8_lossy(&stale.stderr).contains("error[sync.plan_stale]"));
+    let guarded_stale = machine_a
+        .command()
+        .args([
+            "--json-errors",
+            "--non-interactive",
+            "sync",
+            "apply",
+            "--filesystem",
+        ])
+        .arg(&remote)
+        .arg("--environment")
+        .arg(&machine_a.environment)
+        .args(["--confirm", &format!("blake3:{}", "f".repeat(64)), "--json"])
+        .stdin(Stdio::null())
+        .output()
+        .unwrap();
+    assert_eq!(guarded_stale.status.code(), Some(1));
+    assert!(guarded_stale.stdout.is_empty());
+    assert_eq!(
+        serde_json::from_slice::<Value>(&guarded_stale.stderr).unwrap(),
+        serde_json::json!({
+            "schema_version": 1,
+            "error": {"code": "sync.plan_stale"},
+            "exit_code": 1
+        })
+    );
     assert!(!remote.join(".kitrove-sync/current.json").exists());
     assert_eq!(fs::read_dir(&remote).unwrap().count(), 0);
+    assert_eq!(regular_file_map(&machine_a.environment), before_a);
+    machine_a.assert_local_files_unchanged();
     let published = machine_a.apply(&remote, &digest_a);
     assert!(
         published.status.success(),
@@ -853,15 +922,40 @@ fn stale_confirmation_and_bootstrap_conflict_are_nonmutating() {
         String::from_utf8_lossy(&published.stderr)
     );
 
-    let before_manifest = fs::read(machine_b.environment.join("kitrove.toml")).unwrap();
+    let before_b = regular_file_map(&machine_b.environment);
     let before_state = fs::read(machine_b.state.join("state.json")).unwrap();
+    let before_remote = regular_file_map(&remote);
     let blocked = machine_b.plan(&remote);
     assert_eq!(blocked.status.code(), Some(3));
-    assert_eq!(json(&blocked)["status"], "blocked");
-    assert_eq!(
-        fs::read(machine_b.environment.join("kitrove.toml")).unwrap(),
-        before_manifest
-    );
+    assert!(blocked.stderr.is_empty());
+    let report = json(&blocked);
+    assert_eq!(report["schema_version"], 1);
+    assert_eq!(report["operation"], "sync_plan");
+    assert_eq!(report["status"], "blocked");
+    assert!(!report["conflicts"].as_array().unwrap().is_empty());
+    assert!(report.get("plan_digest").is_none());
+
+    let guarded_blocked = machine_b
+        .command()
+        .args([
+            "--json-errors",
+            "--non-interactive",
+            "sync",
+            "plan",
+            "--filesystem",
+        ])
+        .arg(&remote)
+        .arg("--environment")
+        .arg(&machine_b.environment)
+        .arg("--json")
+        .stdin(Stdio::null())
+        .output()
+        .unwrap();
+    assert_eq!(guarded_blocked.status.code(), Some(3));
+    assert!(guarded_blocked.stderr.is_empty());
+    assert_eq!(json(&guarded_blocked), report);
+    assert_eq!(regular_file_map(&remote), before_remote);
+    assert_eq!(regular_file_map(&machine_b.environment), before_b);
     assert_eq!(
         fs::read(machine_b.state.join("state.json")).unwrap(),
         before_state

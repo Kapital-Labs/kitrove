@@ -351,6 +351,9 @@ fn guarded_exact_approval_retains_existing_plan_and_commit_contract() {
     fs::create_dir(&remote).unwrap();
     let remote = remote.to_str().unwrap();
     let sync_plan = json(&fixture.guarded(&["sync", "plan", "--filesystem", remote, "--json"]));
+    assert_eq!(sync_plan["schema_version"], 1);
+    assert_eq!(sync_plan["operation"], "sync_plan");
+    assert_eq!(sync_plan["status"], "ready");
     assert_eq!(sync_plan["disposition"], "publish");
     let sync_result = json(&fixture.guarded(&[
         "sync",
@@ -361,6 +364,8 @@ fn guarded_exact_approval_retains_existing_plan_and_commit_contract() {
         sync_plan["plan_digest"].as_str().unwrap(),
         "--json",
     ]));
+    assert_eq!(sync_result["schema_version"], 1);
+    assert_eq!(sync_result["operation"], "sync_apply");
     assert_eq!(sync_result["status"], "committed");
     assert_eq!(sync_result["plan_digest"], sync_plan["plan_digest"]);
 }
