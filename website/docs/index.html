@@ -46,7 +46,7 @@
         ><a href="#help">More documentation</a>
       </nav>
       <main id="main" class="docs-content">
-        <p class="eyebrow">Getting started · 0.1.7</p>
+        <p class="eyebrow">Getting started · 0.1.8</p>
         <h1>Your first collection.</h1>
         <p>
           Kitrove collects skills from your agent tools and helps you apply
@@ -58,12 +58,12 @@
           <a href="../guides/">guides for moving, syncing, and comparing skills</a>.
         </p>
         <h2 id="install">Install Kitrove</h2>
-        <p>Kitrove 0.1.7 runs on Apple Silicon Macs, x86-64 Windows, and x86-64 Linux.</p>
+        <p>Kitrove 0.1.8 runs on Apple Silicon Macs, x86-64 Windows, and x86-64 Linux.</p>
         <h3>Install on macOS with <a href="https://brew.sh/">Homebrew</a></h3>
         <pre><code>brew install --cask kapital-labs/tap/kitrove
 kitrove --version</code></pre>
         <p>
-          Check for <code>kitrove 0.1.7</code>. Homebrew checks the archive against
+          Check for <code>kitrove 0.1.8</code>. Homebrew checks the archive against
           the checksum in the
           <a href="https://github.com/Kapital-Labs/homebrew-tap">Kapital Labs tap</a>.
           Keep quarantine and Gatekeeper enabled.
@@ -82,13 +82,13 @@ kitrove --version</code></pre>
         </p>
         <h3>Manual downloads</h3>
         <p>
-          <a href="https://github.com/Kapital-Labs/kitrove/releases/tag/v0.1.7"
-            >Download 0.1.7</a
+          <a href="https://github.com/Kapital-Labs/kitrove/releases/tag/v0.1.8"
+            >Download 0.1.8</a
           > or read the
-          <a href="https://github.com/Kapital-Labs/kitrove/blob/v0.1.7/release/notes/v0.1.7.md"
+          <a href="https://github.com/Kapital-Labs/kitrove/blob/v0.1.8/release/notes/v0.1.8.md"
             >release notes</a
           >. Use the
-          <a href="https://github.com/Kapital-Labs/kitrove/blob/v0.1.7/docs/INSTALLER.md"
+          <a href="https://github.com/Kapital-Labs/kitrove/blob/v0.1.8/docs/INSTALLER.md"
             >verification guide</a
           > to check the download before running it.
         </p>
@@ -96,7 +96,7 @@ kitrove --version</code></pre>
           <summary>Older package channels · RC4.2</summary>
           <p>
             APT, DNF, and the separate WinGet submission are for RC4.2.
-            Use GitHub to download 0.1.7.
+            Use GitHub to download 0.1.8.
           </p>
           <p>
             Linux x86-64 users can choose
@@ -217,8 +217,11 @@ kitrove --version</code></pre>
             Open the destination tool to confirm it loads the skill.</li>
         </ol>
         <p><strong>Activity</strong> keeps confirmed dashboard actions after a restart.
-          See the <a href="https://github.com/Kapital-Labs/kitrove/blob/v0.1.7/docs/LOCAL-DASHBOARD.md">dashboard guide</a>
+          See the <a href="https://github.com/Kapital-Labs/kitrove/blob/v0.1.8/docs/LOCAL-DASHBOARD.md">dashboard guide</a>
           for comparing copies, batch previews, and undo.</p>
+        <p>Inspect saved packs or use <strong>Pack sources</strong> to review a remote pack's
+          members, provenance, compatibility, bindings, and recorded license and environment
+          declarations where available. Review them before importing or applying the pack.</p>
         <h2 id="configure">Return when you want to change something</h2>
         <pre><code>kitrove configure</code></pre>
         <p>
@@ -381,14 +384,14 @@ kitrove scan --harness claude --scope user</code></pre>
           </li>
         </ul>
         <p>
-          See the <a href="https://github.com/Kapital-Labs/kitrove/releases/tag/v0.1.7">release notes</a>
+          See the <a href="https://github.com/Kapital-Labs/kitrove/releases/tag/v0.1.8">release notes</a>
           for verified workflows and platform limits. Cloud-provider sync is roadmap work.
         </p>
         <h2 id="existing-installations">Existing installations</h2>
         <p>
-          Use the 0.1.7 guarded installer for a fresh destination. If Homebrew
+          Use the 0.1.8 guarded installer for a fresh destination. If Homebrew
           installed Kitrove, follow the Homebrew upgrade steps above.
-          Follow the <a href="https://github.com/Kapital-Labs/kitrove/blob/v0.1.7/docs/INSTALLER.md">versioned installer guide</a>
+          Follow the <a href="https://github.com/Kapital-Labs/kitrove/blob/v0.1.8/docs/INSTALLER.md">versioned installer guide</a>
           for its exact preflight and recovery steps. Keep legacy RC4.2 state separate.
         </p>
         <p>
@@ -406,22 +409,30 @@ kitrove scan --harness claude --scope user</code></pre>
           <code>kitrove apply --help</code> or the same flag on any command for
           focused help.
         </p>
+        <h3>Use Kitrove in scripts</h3>
+        <pre><code>kitrove --json-errors --non-interactive plan --asset review --target codex --json</code></pre>
+        <p>Use <code>--non-interactive</code> before the command to refuse terminal prompts.
+          Use the documented preview and confirmation when applying changes. See the
+          <a href="https://github.com/Kapital-Labs/kitrove/blob/v0.1.8/docs/AGENT-WORKFLOW.md">automation guide</a>.</p>
         <h3>Trouble adding items?</h3>
         <pre><code>kitrove doctor</code></pre>
         <p>
           Get a read-only collection and storage report. For another collection,
           use <code>--environment</code>. The
-          <a href="https://github.com/Kapital-Labs/kitrove/blob/v0.1.7/docs/DOCTOR.md"
+          <a href="https://github.com/Kapital-Labs/kitrove/blob/v0.1.8/docs/DOCTOR.md"
             >diagnostic guide</a
-          > explains the results. Doctor names the first failed retained-cleanup check
-          directly in its normal report. For a retained identity mismatch on Unix, it also tells you whether the device ID, file ID or both differ. Doctor makes no changes or repairs.
+          > explains the results. Doctor names the first failed retained-cleanup check,
+          including device or file identity mismatches on Unix.
         </p>
+        <p>Use <code>kitrove doctor --support-report</code> for a small redacted JSON report
+          you can review and share. It prints locally without paths, account or machine
+          identifiers, or collection content.</p>
         <p>
           On macOS, run <code>kitrove</code> and choose <strong>Check collection
           storage</strong>. If retained files qualify for preservation, review
           the preview and explicitly approve the move. Kitrove checks storage
           again afterward. See the
-          <a href="https://github.com/Kapital-Labs/kitrove/blob/v0.1.7/docs/QUARANTINE-RECOVERY.md"
+          <a href="https://github.com/Kapital-Labs/kitrove/blob/v0.1.8/docs/QUARANTINE-RECOVERY.md"
             >retained file recovery guide</a
           >. Start with a read-only preview.
         </p>
@@ -432,11 +443,11 @@ kitrove scan --harness claude --scope user</code></pre>
             >full setup guide</a
           >,
           <a
-            href="https://github.com/Kapital-Labs/kitrove/blob/v0.1.7/docs/INSTALLER.md"
+            href="https://github.com/Kapital-Labs/kitrove/blob/v0.1.8/docs/INSTALLER.md"
             >release verification instructions</a
           >, and
           <a
-            href="https://github.com/Kapital-Labs/kitrove/blob/v0.1.7/docs/RELEASE-ACCEPTANCE.md"
+            href="https://github.com/Kapital-Labs/kitrove/blob/v0.1.8/docs/RELEASE-ACCEPTANCE.md"
             >acceptance checklist</a
           >.
         </p>
