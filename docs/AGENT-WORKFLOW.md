@@ -37,29 +37,54 @@ unattended SSH access separately. An interrupted sync blocks non-interactive `sy
 with `sync.recovery_required`. Use the operator recovery workflow, review the
 outcome, then generate and approve a new plan.
 
-## Machine-readable failures
+## Machine-readable results and failures
 
-Put `--json-errors` first to opt into versioned JSON errors on stderr:
-`kitrove --json-errors adopt ... --plan --json`. Success stdout and existing
-command-specific `--json` reports are unchanged. Handled usage/operational
-failures emit only `{"schema_version":1,"error":{"code":"..."},"exit_code":1}`.
-Exit1 is operational failure/refusal; exit2 is usage failure. No raw diagnostic
-message or input content is included. Without the selector, human errors remain
-unchanged. The selector is not a value-scanning global flag: only its leading
-position is recognized. See [ADR-0057](adr/0057-agent-json-errors.md).
+Put `--json-errors` first to opt into versioned JSON errors on stderr.
+For example, run `kitrove --json-errors --non-interactive adopt ... --plan --json`.
+A handled operational or usage error emits only the code envelope
+`{"schema_version":1,"error":{"code":"..."},"exit_code":1}` (exit 1 or 2 as
+appropriate), with empty stdout. No raw diagnostic message or input content
+is included. Use the command's `--json` flag for its own stdout report.
+Without the error selector, human errors use their ordinary format. See
+[ADR-0057](adr/0057-agent-json-errors.md).
 
-Nonzero attention/conflict reports can still be structured command results on
-stdout, not error envelopes. Inspect exit status and the appropriate stream.
-Error codes may grow; unknown codes require stopping for review. Never infer
-retry, new approval or additional privilege from an unfamiliar code. The output
-selector alone does not make legacy interactive flows unattended. Use
-`--non-interactive` with the documented preview/exact-confirm forms and closed
-stdin. Legacy interactive prompts may still precede an error on stderr. Guided
-setup, process termination, panic and output-stream failure are outside this
-error-envelope contract.
+With `--json` and the two leading selectors, interpret the exit code,
+output stream and command's report together.
 
-Use the field returned by the matching command; these existing JSON contracts
-do not all use the same field name:
+| Exit | Stream | Meaning |
+| --- | --- | --- |
+| 0 | stdout | Completed command or successful preview. Inspect the command-specific result fields. |
+| 1 | stderr | Operational error or refusal, with the versioned error envelope. |
+| 1 | stdout | A structured adoption block (`phase: blocked`), which may include a diagnostic digest. |
+| 2 | stderr | Invalid usage or interactive entry point refused, with the versioned error envelope. |
+| 3 | stdout | Structured attention or conflict report, such as scan, status, doctor, trust audit or blocked sync planning. |
+
+A scan with exit 3 can contain valid adoption candidates. Inspect the
+inventory and findings before selecting observations for exact planning.
+Unknown codes or unexpected report shapes require review. Never infer retry,
+approval or permission from a nonzero result. Use `--non-interactive` with the
+documented explicit forms and closed stdin. Legacy interactive prompts may
+precede an error message. Guided setup, process termination, panic and
+output-stream failure are outside the error-envelope contract.
+
+For synchronization, `--json` reports carry `schema_version: 1` and
+`operation: sync_plan` or `operation: sync_apply`. A ready plan also
+includes its disposition, approval digest and transfer summary.
+
+| Operation | Status | Exit | Interpretation |
+| --- | --- | --- | --- |
+| `sync_plan` | `ready` | 0 | A reviewed plan may be confirmed with its `plan_digest`. |
+| `sync_plan` | `blocked` | 3 | Conflicts are listed and there is no approval digest. |
+| `sync_apply` | `committed` | 0 | The confirmed transaction completed. |
+| `sync_apply` | `recovered` | 0 | Recovery completed. Legacy recovery of an earlier interrupted transaction supplies no new plan digest. |
+
+Use the operator recovery workflow for an interrupted transaction when
+using `--non-interactive`. Obtain a fresh preview and approval for each
+subsequent transaction.
+
+Use the digest field from the matching successful preview and obtain approval
+for its complete effects. The existing JSON contracts have different
+digest field names.
 
 | Preview command | Field to pass to the matching `--confirm` |
 | --- | --- |
@@ -67,12 +92,13 @@ do not all use the same field name:
 | `remove --plan` or `pack remove --plan` | `batch_digest` |
 | `pack create --plan` or `pack update --plan` | `digest` |
 | `pack adopt --plan` or `pack rollback --plan` | `digest` |
-| `adopt --plan`, including `adopt --update … --plan` | `plan_digest` |
+| `adopt --plan`, including `adopt --update … --plan` | `plan_digest` when `phase` is `planned` |
 | `sync plan --json` | `plan_digest` when `status` is `ready` |
 | `trust plan --json` | `plan_digest` when `phase` is `planned` |
+| `recover plan --json` (macOS) | `plan_digest` when `outcome` is `preview` |
 
-A sync report with `status: blocked` lists conflicts and supplies no approval
-digest. Stop for review instead of attempting to confirm it.
+Stop on a blocked report. Approve only the exact successful plan digest
+for the intended command.
 
 ## Preview, approve, apply
 
