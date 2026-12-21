@@ -4,8 +4,16 @@ Notable changes to Kitrove are recorded here.
 
 ## Unreleased
 
+## 0.1.8
+
 - Choose `--non-interactive` for scripted CLI calls that must never request
   terminal confirmation or credentials. Use existing exact-digest approvals.
+- Run `kitrove doctor --support-report` to review a compact, redacted storage
+  report, and see clearer explanations when Git or shared-folder sync fails.
+- Inspect recorded pack member provenance, bindings, content classes, and
+  declared license and environment requirements in the CLI and dashboard.
+- Update P-521 and ECDSA to address an upstream advisory and update withdrawn
+  locked dependency versions.
 
 ## 0.1.7
 
