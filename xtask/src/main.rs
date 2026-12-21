@@ -11,7 +11,7 @@ mod release_archive;
 mod release_staging;
 
 const REVIEWED_CARGO_LOCK_BLAKE3: &str =
-    "7ff10b8191310949c89fb98a77dc6af90bd9fb6d57ebccb8b174ec8b0b9f048f";
+    "615b8b76d182dd5400ef38edd2368cf151d3048cb94833d51bcf55194119b648";
 const DASHBOARD_TRANSPORT: &str = "crates/kitrove-cli/src/dashboard/http.rs";
 const REVIEWED_DASHBOARD_TRANSPORT_BLAKE3: &str =
     "c1673e9f2b26dff0d48de36c3c47c5aee78de99668d39b123ddd4dd10b4d8095";
@@ -26,7 +26,7 @@ const REVIEWED_DIST_CONFIG_BLAKE3: &str =
 const REVIEWED_RELEASE_POLICY_BLAKE3: &str =
     "2c09f172925dbfb82bb6735730890a660a550cdf58d68d380348abd86ba4fc26";
 const REVIEWED_APPLICATION_COMPATIBILITY_BLAKE3: &str =
-    "5ea78ec0c4af436298ba7d1e3585e4552a1253227290ab2e0a14d74db05dc089";
+    "7b8735498fb320350860064961a52ae32d3caaac0313f7fdf2a7f265cc78f0e7";
 const RELEASE_ACTION_PINS: [(&str, &str); 5] = [
     ("azure/login", "8216e11d8cd9b42fe925c852af8e76311ff067ac"),
     ("actions/attest", "1e69f48acb82d1966a394da916b4c1698aa569d6"),
