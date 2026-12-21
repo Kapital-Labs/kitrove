@@ -4,8 +4,8 @@ use std::path::Path;
 use kitrove_agent_skills::CaptureLimits;
 use kitrove_core::{
     FilesystemSyncBackend, GitSyncBackend, PackComponentKind, PackDistributionPlan, PackInspection,
-    PackMutationPlan, PackRollbackPlan, PortableManifestCommitOutcome, SshGitSyncBackend,
-    SyncBackend, SyncBackendRead, VerifiedRemoteHistory, commit_pack_creation,
+    PackMutationKind, PackMutationPlan, PackRollbackPlan, PortableManifestCommitOutcome,
+    SshGitSyncBackend, SyncBackend, SyncBackendRead, VerifiedRemoteHistory, commit_pack_creation,
     commit_pack_distribution_adoption, commit_pack_rollback, commit_pack_update, inspect_pack,
     plan_pack_creation, plan_pack_distribution_adoption, plan_pack_rollback, plan_pack_update,
     select_pack_distribution, select_pack_rollback_snapshot,
@@ -551,10 +551,43 @@ fn render_pack_mutation_plan(
             "affected_packs": affected,
         }));
     }
+    let heading = match plan.operation() {
+        PackMutationKind::Create => "Create saved pack",
+        PackMutationKind::Update => "Update saved pack",
+    };
     let mut output = format!(
-        "pack {operation} plan\ndigest: {}\npack: {}\nsource: {}\nsource revision: {}\nmembers: {}\n",
+        "{heading}: {}\nPreview only. No files in your tools will change.\n",
+        plan.pack().id
+    );
+    for (label, members) in [
+        ("Add to pack", plan.added_members()),
+        ("Remove from pack", plan.removed_members()),
+    ] {
+        if !members.is_empty() {
+            let names = members
+                .iter()
+                .map(AssetId::as_str)
+                .collect::<Vec<_>>()
+                .join(", ");
+            writeln!(output, "{label}: {names}").expect("writing to a string cannot fail");
+        }
+    }
+    if plan.added_members().is_empty() && plan.removed_members().is_empty() {
+        output.push_str("Pack membership is unchanged.\n");
+    }
+    let parents = plan
+        .affected_packs()
+        .keys()
+        .filter(|id| *id != &plan.pack().id)
+        .count();
+    if parents != 0 {
+        writeln!(output, "Other packs whose revisions will change: {parents}")
+            .expect("writing to a string cannot fail");
+    }
+    writeln!(
+        output,
+        "\nPlan details\ndigest: {}\nsource: {}\nsource revision: {}\nmembers: {}",
         plan.digest(),
-        plan.pack().id,
         source_text(&plan.pack().source),
         plan.pack().revision,
         plan.pack()
@@ -562,8 +595,9 @@ fn render_pack_mutation_plan(
             .keys()
             .map(AssetId::as_str)
             .collect::<Vec<_>>()
-            .join(","),
-    );
+            .join(", "),
+    )
+    .expect("writing to a string cannot fail");
     for (id, change) in plan.affected_packs() {
         writeln!(
             output,
@@ -575,26 +609,6 @@ fn render_pack_mutation_plan(
         )
         .expect("writing to a string cannot fail");
     }
-    writeln!(
-        output,
-        "added members: {}",
-        plan.added_members()
-            .iter()
-            .map(AssetId::as_str)
-            .collect::<Vec<_>>()
-            .join(",")
-    )
-    .expect("writing to a string cannot fail");
-    writeln!(
-        output,
-        "removed members: {}",
-        plan.removed_members()
-            .iter()
-            .map(AssetId::as_str)
-            .collect::<Vec<_>>()
-            .join(",")
-    )
-    .expect("writing to a string cannot fail");
     Ok(output)
 }
 

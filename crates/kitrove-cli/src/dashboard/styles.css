@@ -102,6 +102,10 @@ label { display: flex; gap: .25rem; flex-direction: column; font-size: .86rem; f
 .breakable { overflow-wrap: anywhere; }
 @media (max-width: 610px) { .diff-columns { grid-template-columns: minmax(0, 1fr); } }
 #detail select { margin-bottom: .6rem; }
+.pack-member { flex-direction: row; align-items: center; gap: .55rem; padding: .45rem 0; border-bottom: 1px solid var(--border); }
+.pack-member input { accent-color: var(--blue); flex: 0 0 auto; width: 1rem; height: 1rem; cursor: pointer; }
+.pack-member span { overflow-wrap: anywhere; }
+
 .records { display: grid; list-style: none; padding: 0; margin: 0; }
 .records li + li { border-top: 1px solid var(--border); }
 .record { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: .65rem; width: 100%; text-align: left; border: 0; border-radius: 0; padding: .8rem .6rem; }

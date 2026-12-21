@@ -48,6 +48,7 @@ theme.addEventListener("change", () => {
 
 const PAGE_SIZE = 12;
 const MAX_BATCH = 20;
+const MAX_PACK_CHANGES = 20;
 const results = byId("results");
 const detail = byId("detail");
 const feedback = byId("feedback");
@@ -572,6 +573,11 @@ function renderList() {
   const items = matched.slice(offset, offset + PAGE_SIZE);
   const panel = node("div", undefined, "panel");
   const findings = results.querySelector("details");
+  if (page === "collection" && records.length) {
+    const actions = node("div", undefined, "actions");
+    actions.append(button("Create pack", () => renderPackEditor(), "primary"));
+    panel.append(actions);
+  }
   if (!items.length) {
     panel.append(node("p", page === "duplicates" && !query && !tool
       ? "No duplicate skill copies found." : "No items match."));
@@ -648,7 +654,11 @@ function renderDetail(row) {
     const details = node("div");
     detail.append(node("p", row.direct_member_count + " direct members"), details);
     api("pack/" + pathPart(row.id)).then(data => {
-      if (current === selectionRevision) details.append(packContents(data), jsonDetails(data));
+      if (current !== selectionRevision) return;
+      details.append(packContents(data), jsonDetails(data));
+      if (data.pack.source.kind === "authored_pack") {
+        details.append(button("Edit pack members", () => renderPackEditor(row, data)));
+      }
     }).catch(error => { if (current === selectionRevision) details.append(node("p", error.message, "bad")); });
   }
   const tool = node("select");
@@ -684,6 +694,132 @@ function renderDetail(row) {
     controls.append(button("Preview removing", () => preview("remove/" + target(), outcome, "Remove managed copy", current)));
   }
   detail.append(toolLabel, scopeLabel, controls, outcome);
+}
+
+function renderPackEditor(row, data) {
+  const current = ++selectionRevision;
+  const editing = Boolean(data);
+  const previous = new Set();
+  const candidates = new Map(records.map(item => [item.id, item.kind]));
+  if (editing) {
+    candidates.delete(data.pack.id);
+    for (const component of data.components) {
+      if (component.direct) {
+        previous.add(component.id);
+        candidates.set(component.id, component.kind === "pack" ? "pack" : component.asset_kind);
+      }
+    }
+  } else {
+    selected = null;
+    for (const control of results.querySelectorAll(".record")) control.setAttribute("aria-pressed", "false");
+  }
+  const chosen = new Set(previous);
+  const choices = [...candidates].sort(([left], [right]) =>
+    Number(previous.has(right)) - Number(previous.has(left)) || left.localeCompare(right));
+  const title = node("h2", editing ? "Edit pack members" : "Create a pack");
+  title.tabIndex = -1;
+  const description = node("p", "Group saved items into a pack. Each member keeps its own origin. Adding a pack to a tool is a separate step.");
+  const name = node("input");
+  name.type = "text";
+  name.value = editing ? data.pack.id : "";
+  name.readOnly = editing;
+  name.autocomplete = "off";
+  const nameLabel = node("label", "Pack name");
+  nameLabel.append(name);
+  const search = node("input");
+  search.type = "search";
+  search.placeholder = "Find saved items";
+  const searchLabel = node("label", "Find members");
+  searchLabel.append(search);
+  const count = node("p", undefined, "muted");
+  count.setAttribute("aria-live", "polite");
+  const warning = node("p", undefined, "bad");
+  warning.setAttribute("aria-live", "polite");
+  const list = node("div");
+  const outcome = node("div");
+  const changes = () => [
+    ...[...chosen].filter(id => !previous.has(id)).map(id => "a:" + id),
+    ...[...previous].filter(id => !chosen.has(id)).map(id => "r:" + id),
+  ];
+  const operation = () => editing
+    ? ["pack-update", data.pack.id, data.pack.revision, ...changes()].map(pathPart).join("/")
+    : ["pack-create", name.value.trim(), ...[...chosen]].map(pathPart).join("/");
+  const approve = button(editing ? "Preview membership update" : "Preview new pack", () =>
+    preview(operation(), outcome, editing ? "Save membership changes" : "Create pack", current), "primary");
+  const clearPreview = () => {
+    delete outcome.dataset.request;
+    outcome.replaceChildren();
+  };
+  const update = () => {
+    const changed = changes().length;
+    count.textContent = editing
+      ? chosen.size + " direct members · " + changed + " membership changes (up to " + MAX_PACK_CHANGES + ")"
+      : chosen.size + " selected · Choose up to " + MAX_PACK_CHANGES;
+    const validName = /^[a-z0-9][a-z0-9._-]*$/.test(name.value.trim());
+    const overlong = validName && operation().length > 4096;
+    warning.textContent = overlong ? "These identifiers are too long for a dashboard preview. Use the pack command in your terminal." :
+      !editing && name.value && !validName ? "Use lowercase letters, numbers, dots, underscores or hyphens. Start with a letter or number." : "";
+    approve.disabled = !validName || !chosen.size || !changed || overlong;
+  };
+  let start = 0;
+  const renderChoices = () => {
+    const query = search.value.trim().toLowerCase();
+    const matches = choices.filter(([id]) => id.toLowerCase().includes(query));
+    const visible = matches.slice(start, start + PAGE_SIZE);
+    list.replaceChildren();
+    if (!visible.length) list.append(node("p", "No saved items match.", "muted"));
+    for (const [id, kind] of visible) {
+      const label = node("label", undefined, "pack-member");
+      const check = node("input");
+      check.type = "checkbox";
+      check.checked = chosen.has(id);
+      check.addEventListener("change", () => {
+        if (check.checked) chosen.add(id);
+        else chosen.delete(id);
+        if (changes().length > MAX_PACK_CHANGES) {
+          check.checked = !check.checked;
+          if (check.checked) chosen.add(id);
+          else chosen.delete(id);
+          warning.textContent = "Review up to " + MAX_PACK_CHANGES + " membership changes at a time.";
+          return;
+        }
+        clearPreview();
+        update();
+      });
+      label.append(check, node("span", id + " · " + kind.replaceAll("_", " ") +
+        (previous.has(id) ? " · Current member" : "")));
+      list.append(label);
+    }
+    if (matches.length > PAGE_SIZE) {
+      const controls = node("div", undefined, "pages");
+      const move = step => {
+        start += step;
+        renderChoices();
+        search.focus();
+      };
+      const back = button("Previous members", () => move(-PAGE_SIZE));
+      back.disabled = start === 0;
+      const next = button("Next members", () => move(PAGE_SIZE));
+      next.disabled = start + visible.length >= matches.length;
+      controls.append(back, node("span", (start + 1) + "–" + (start + visible.length) + " of " + matches.length), next);
+      list.append(controls);
+    }
+  };
+  name.addEventListener("input", () => {
+    clearPreview();
+    update();
+  });
+  search.addEventListener("input", () => {
+    start = 0;
+    renderChoices();
+  });
+  const actions = node("div", undefined, "actions");
+  actions.append(approve, button("Cancel", () => editing ? renderDetail(row) : dismissDetail()));
+  detail.hidden = false;
+  detail.replaceChildren(title, description, nameLabel, searchLabel, count, list, warning, actions, outcome);
+  renderChoices();
+  update();
+  title.focus();
 }
 
 let requestNumber = 0;
@@ -896,6 +1032,16 @@ function planSummary(plan) {
       if (!plan[key]?.length) continue;
       const list = node("ul", undefined, "facts preview-list");
       for (const row of plan[key]) list.append(node("li", row.name + " · Local: " + row.local + " · Shared: " + row.remote));
+      summary.append(node("h3", label), list);
+    }
+  } else if (plan.operation === "pack_create_plan" || plan.operation === "pack_update_plan") {
+    summary.append(node("p", (plan.operation === "pack_create_plan" ? "Create " : "Update ") +
+      plan.pack.id + " with " + plan.members.length + " direct members. This changes the saved pack only."));
+    for (const [label, members] of [["Add members", plan.added_members], ["Remove members", plan.removed_members],
+      ["Also update parent packs", plan.affected_packs.filter(pack => pack.pack_id !== plan.pack.id).map(pack => pack.pack_id)]]) {
+      if (!members.length) continue;
+      const list = node("ul", undefined, "facts preview-list");
+      for (const member of members) list.append(node("li", member));
       summary.append(node("h3", label), list);
     }
   } else if (plan.operation === "pack_adopt_plan") {
