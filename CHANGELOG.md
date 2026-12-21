@@ -4,6 +4,16 @@ Notable changes to Kitrove are recorded here.
 
 ## Unreleased
 
+## 0.1.9
+
+- Create and edit authored packs from the local dashboard. Search saved
+  items, select members across pages, and review changes and affected parent
+  packs before confirming.
+- See member additions, removals and affected parent packs first in CLI pack
+  create and update previews.
+- Identify synchronization JSON results by schema version and operation.
+  Existing statuses, digests, exit codes and recovery behavior stay consistent.
+
 ## 0.1.8
 
 - Choose `--non-interactive` for scripted CLI calls that must never request
