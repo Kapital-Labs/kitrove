@@ -17,9 +17,12 @@ Credentials, authentication settings, and machine-specific trust stay local.
 - Preview and apply changes to supported tools. Kitrove reports what transfers,
   what would lose meaning, and what it cannot apply.
 - Group capabilities into packs that you can apply, update, remove, or restore
-  from verified pack history.
+  from verified pack history. Inspect member provenance and recorded declarations
+  before importing or applying a pack.
 - Sync between computers through a filesystem location or an HTTPS or SSH Git
   remote you configure.
+- Get a redacted storage report with `kitrove doctor --support-report` and use
+  [non-interactive commands](docs/AGENT-WORKFLOW.md) for scripts.
 
 For example, you can adopt a skill from Claude Code, preview how it maps to Codex,
 and apply it there. Kitrove reports any feature that has no equivalent at the
@@ -36,7 +39,7 @@ kitrove init
 ```
 
 The Homebrew cask installs Kitrove for Apple Silicon. Run `kitrove --version`
-to confirm you have `0.1.7`. Preview recommended skills, exclude entries by number,
+to confirm you have `0.1.8`. Preview recommended skills, exclude entries by number,
 and approve the displayed ready set once or review individually. Application
 remains separately confirmed. Existing-install conflicts are not overwritten.
 
