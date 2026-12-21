@@ -126,6 +126,9 @@ After reviewing and approving the full plan, repeat the selection with
 revision. `pack update` supports the same flags and still requires
 `--expected-prior <pack-revision>`. These modes do not read stdin; the flags are
 mutually exclusive. Existing interactive behavior is unchanged.
+Without `--json`, the preview shows which members would be added or removed
+and how many other packs would get new revisions. The exact digest and revision
+details follow the summary.
 
 The approved commit refuses pending portable recovery under the environment lock.
 It changes only portable pack authority, never installed projections or trust.

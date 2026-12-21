@@ -1,6 +1,7 @@
 //! A foreground dashboard bound to the numeric loopback address.
 mod bulk;
 mod http;
+mod pack_editor;
 mod review;
 mod tool_status;
 
@@ -375,9 +376,10 @@ impl Dashboard {
                 )?],
                 None,
             ),
-            ["collect-edit", id, _, _] | ["pack-intake", id, _] => {
-                (Collection, vec![asset_id(id)?], None)
-            }
+            ["collect-edit", id, _, _]
+            | ["pack-intake", id, _]
+            | ["pack-create", id, ..]
+            | ["pack-update", id, ..] => (Collection, vec![asset_id(id)?], None),
             ["sync"] => (
                 if matches!(self.sync_remote, Some(SyncRemoteArgs::Filesystem(_))) {
                     FolderSync
@@ -486,6 +488,12 @@ impl Dashboard {
                     &self.registry,
                     |_| false,
                 )
+            }
+            ["pack-create", id, members @ ..] => {
+                return pack_editor::create(self.root()?, id, members, approval(digest));
+            }
+            ["pack-update", id, prior, changes @ ..] => {
+                return pack_editor::update(self.root()?, id, prior, changes, approval(digest));
             }
             ["pack-intake", id, revision] => {
                 let revision = ContentHash::parse(*revision).map_err(|_| invalid_request())?;

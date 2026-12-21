@@ -13,6 +13,12 @@ kitrove ui --environment "$HOME/Kitrove"
 - **Collection** lets you find skills and packs, compare a saved skill with a
   copy on this computer, and preview placements. For a managed skill, you can
   also preview removal from a tool without removing it from the collection.
+  Choose **Create pack** to group saved items, or select an authored pack and
+  choose **Edit pack members** to change its membership. Search the saved
+  items and select up to 20 additions or removals at a time. The preview lists
+  the membership changes and affected parent packs. Existing members remain
+  saved when removed from a pack. Each member keeps its recorded origin, and
+  confirming a pack change leaves tool placements and trust decisions alone.
 - **Tool status** compares saved skills across Claude Code, Codex, Pi, and
   OpenCode. Search by name and filter by tool or status. Select a cell to see
   the evidence, compare a copy, or open a separate placement preview. Choose
@@ -43,8 +49,9 @@ kitrove ui --environment "$HOME/Kitrove"
   names, and license and environment declarations from verified portable skill
   content where available. Review these declarations before importing or
   placing a pack. Importing a new pack saves it without placing anything in a
-  tool. To change an already saved revision, use collection sync or the
-  supported pack rollback workflow.
+  tool. To bring in a different revision from the source, use collection sync
+  or the supported pack rollback workflow. **Edit pack members** changes the
+  authored pack saved in your collection; it is not an upstream update.
 - **Health and trust** shows storage checks and existing local script decisions.
 - **Share and recover** can preview synchronization with an existing shared
   folder or Git backend selected at startup. It also points to the terminal

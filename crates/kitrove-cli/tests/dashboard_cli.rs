@@ -923,6 +923,206 @@ fn dashboard_reviews_edits_undoes_single_install_and_preserves_shared_duplicate(
 }
 
 #[test]
+fn dashboard_authors_and_edits_packs_with_exact_membership_approval() {
+    let fixture = kitrove_testkit::trusted_tempdir(".kitrove-dashboard-authored-packs-");
+    let root = fs::canonicalize(fixture.path()).unwrap();
+    let machine = "pack-editor";
+    initialize_machine(&root, machine);
+    let home = root.join(machine).join("home");
+    let collection = root.join(machine).join("collection");
+    let state = root.join(machine).join("state");
+    let authority = || {
+        (
+            fs::read(collection.join("kitrove.toml")).unwrap(),
+            fs::read(collection.join("kitrove.lock.json")).unwrap(),
+        )
+    };
+    for id in ["first", "second"] {
+        let skill = home.join(".claude/skills").join(id);
+        fs::create_dir_all(&skill).unwrap();
+        fs::write(skill.join("SKILL.md"), batch_source(id)).unwrap();
+    }
+    let server = Dashboard::start(machine_command(&root, machine).arg("ui"));
+    for id in ["first", "second"] {
+        collect_fixture(&server, id);
+    }
+    let original_state = fs::read(state.join("state.json")).unwrap();
+    let before = authority();
+    let activity = server.get("/api/activity");
+    for operation in [
+        "pack-create/team",
+        "pack-create/team/first/first",
+        "pack-create/team/team",
+        "pack-create/team/missing",
+    ] {
+        assert_eq!(
+            server
+                .request("GET", &format!("/api/preview/{operation}"), true, None)
+                .0,
+            422,
+            "{operation}",
+        );
+    }
+    let oversized = format!("pack-create/team{}", "/first".repeat(21));
+    assert_eq!(
+        server
+            .request("GET", &format!("/api/preview/{oversized}"), true, None)
+            .0,
+        422,
+    );
+    let create = "pack-create/team/first";
+    assert_eq!(
+        server
+            .request("GET", &format!("/api/preview/{create}"), false, None)
+            .0,
+        403,
+    );
+    let preview = server.get(&format!("/api/preview/{create}"));
+    assert_eq!(preview["operation"], "pack_create_plan");
+    assert_eq!(preview["pack"]["source"]["kind"], "authored_pack");
+    assert_eq!(preview["added_members"], serde_json::json!(["first"]));
+    let digest = preview["plan_digest"].as_str().unwrap();
+    assert_eq!(server.confirm("pack-create/other/first", digest).0, 422);
+    let wrong = kitrove_model::ContentHash::digest(b"wrong approval");
+    assert_eq!(server.confirm(create, wrong.as_str()).0, 422);
+    assert_eq!(
+        server
+            .request(
+                "POST",
+                &format!("/api/confirm/{create}/{digest}"),
+                true,
+                Some("https://example.com")
+            )
+            .0,
+        403,
+    );
+    assert_eq!(authority(), before);
+    assert_eq!(server.get("/api/activity"), activity);
+    let second = Dashboard::start(machine_command(&root, machine).arg("ui"));
+    confirm_fresh(&second, "pack-create/extra/second");
+    let before = authority();
+    let activity = server.get("/api/activity");
+    let (status, body) = server.confirm(create, digest);
+    assert_eq!(status, 422, "{body}");
+    assert!(body.contains("pack.plan_stale"), "{body}");
+    assert_eq!(authority(), before);
+    assert_eq!(server.get("/api/activity"), activity);
+
+    let digest = server.preview(create);
+    let (status, body) = server.confirm(create, &digest);
+    assert_eq!(status, 200, "{body}");
+    assert_eq!(server.confirm(create, &digest).0, 422);
+    assert_eq!(
+        server.get("/api/activity")["events"][0]["items"],
+        serde_json::json!(["team"])
+    );
+    confirm_fresh(&server, "pack-create/umbrella/team");
+    let child = server.get("/api/pack/team");
+    let prior = child["pack"]["revision"].as_str().unwrap();
+    let parent_before = server.get("/api/pack/umbrella");
+    let before = authority();
+    for delta in [
+        "r:second",
+        "a:first",
+        "a:second/r:second",
+        "a:team",
+        "r:first",
+    ] {
+        assert_eq!(
+            server
+                .request(
+                    "GET",
+                    &format!("/api/preview/pack-update/team/{prior}/{delta}"),
+                    true,
+                    None
+                )
+                .0,
+            422,
+            "{delta}",
+        );
+    }
+    let operation = format!("pack-update/team/{prior}/a:second/r:first");
+    let preview = server.get(&format!("/api/preview/{operation}"));
+    assert_eq!(preview["operation"], "pack_update_plan");
+    assert_eq!(preview["added_members"], serde_json::json!(["second"]));
+    assert_eq!(preview["removed_members"], serde_json::json!(["first"]));
+    assert!(
+        preview["affected_packs"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|pack| pack["pack_id"] == "umbrella")
+    );
+    assert_eq!(authority(), before);
+    confirm_fresh(&second, &format!("pack-update/team/{prior}/a:second"));
+    let before = authority();
+    assert_eq!(
+        server
+            .confirm(&operation, preview["plan_digest"].as_str().unwrap())
+            .0,
+        422
+    );
+    assert_eq!(authority(), before);
+    let child = server.get("/api/pack/team");
+    let prior = child["pack"]["revision"].as_str().unwrap();
+
+    let operation = format!("pack-update/team/{prior}/r:first");
+    let digest = server.preview(&operation);
+    let journal = collection.join(".kitrove/adoption-journal.pending");
+    kitrove_testkit::owned_fixture::create(&journal, b"RECOVERY CANARY");
+    assert_eq!(server.confirm(&operation, &digest).0, 422);
+    assert_eq!(fs::read(&journal).unwrap(), b"RECOVERY CANARY");
+    assert_eq!(authority(), before);
+    fs::remove_file(&journal).unwrap();
+    confirm_fresh(&server, &operation);
+
+    let child = server.get("/api/pack/team");
+    let direct: Vec<_> = child["components"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|member| member["direct"] == true)
+        .map(|member| member["id"].as_str().unwrap())
+        .collect();
+    assert_eq!(direct, ["second"]);
+    let parent = server.get("/api/pack/umbrella");
+    assert_ne!(
+        parent["pack"]["revision"],
+        parent_before["pack"]["revision"]
+    );
+    let parent_components = parent["components"].as_array().unwrap();
+    assert!(
+        parent_components
+            .iter()
+            .any(|member| member["id"] == "second")
+    );
+    assert!(
+        !parent_components
+            .iter()
+            .any(|member| member["id"] == "first")
+    );
+    assert_eq!(
+        server.get("/api/collection")["items"]
+            .as_array()
+            .unwrap()
+            .len(),
+        2
+    );
+    assert_eq!(
+        server.get("/api/activity")["events"][0]["items"],
+        serde_json::json!(["team"])
+    );
+    assert_eq!(fs::read(state.join("state.json")).unwrap(), original_state);
+    assert!(!home.join(".agents/skills").exists());
+    for id in ["first", "second"] {
+        assert_eq!(
+            fs::read_to_string(home.join(".claude/skills").join(id).join("SKILL.md")).unwrap(),
+            batch_source(id),
+        );
+    }
+}
+
+#[test]
 fn dashboard_imports_an_exact_pack_and_connects_an_independent_collection() {
     let fixture = kitrove_testkit::trusted_tempdir(".kitrove-dashboard-distribution-");
     let root = fs::canonicalize(fixture.path()).unwrap();

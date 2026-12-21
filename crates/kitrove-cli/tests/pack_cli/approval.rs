@@ -30,15 +30,20 @@ impl Fixture {
     }
 
     fn run(&self, args: &[&str]) -> std::process::Output {
-        Command::new(env!("CARGO_BIN_EXE_kitrove"))
+        self.run_with_format(args, true)
+    }
+
+    fn run_with_format(&self, args: &[&str], json: bool) -> std::process::Output {
+        let mut command = Command::new(env!("CARGO_BIN_EXE_kitrove"));
+        command
             .arg("pack")
             .args(args)
             .arg("--environment")
-            .arg(&self.environment)
-            .arg("--json")
-            .stdin(Stdio::null())
-            .output()
-            .unwrap()
+            .arg(&self.environment);
+        if json {
+            command.arg("--json");
+        }
+        command.stdin(Stdio::null()).output().unwrap()
     }
 
     fn authority(&self) -> (Vec<u8>, Vec<u8>) {
@@ -77,6 +82,28 @@ fn preview_and_exact_create_update_work_without_stdin() {
     let plan = fixture.preview();
     let digest = plan["digest"].as_str().unwrap();
     let before = fixture.authority();
+    assert_eq!(plan["pack"]["source"]["kind"], "local");
+    assert_eq!(plan["pack"]["source_revision"], "local:tooling");
+    assert_eq!(
+        plan["pack"]["exact_source_hash"],
+        ContentHash::digest(b"tooling-source").as_str()
+    );
+    let plain = fixture.run_with_format(
+        &["create", "--pack", "suite", "--member", "tooling", "--plan"],
+        false,
+    );
+    assert!(plain.status.success(), "{plain:?}");
+    assert!(plain.stderr.is_empty());
+    let plain = String::from_utf8(plain.stdout).unwrap();
+    assert!(plain.starts_with("Create saved pack: suite\n"));
+    assert!(plain.contains("Add to pack: tooling\n"));
+    assert!(!plain.contains("Remove from pack:"));
+    assert!(plain.contains("source: local:packs/tooling\n"));
+    assert!(plain.contains("source revision: local:tooling\n"));
+    assert!(plain.contains(&format!("digest: {digest}\n")));
+    assert!(plain.find("Add to pack:").unwrap() < plain.find("digest:").unwrap());
+    assert_eq!(fixture.authority(), before);
+    assert!(!fixture.environment.join(".kitrove").exists());
     let wrong = fixture.create(ContentHash::digest(b"wrong").as_str());
     assert_eq!(wrong.status.code(), Some(1));
     assert!(String::from_utf8_lossy(&wrong.stderr).contains("pack.plan_stale"));
@@ -99,8 +126,20 @@ fn preview_and_exact_create_update_work_without_stdin() {
     assert!(created.stderr.is_empty());
     let created: serde_json::Value = serde_json::from_slice(&created.stdout).unwrap();
     let prior = created["pack"]["revision"].as_str().unwrap();
+    let parent_args = ["create", "--pack", "umbrella", "--member", "suite"];
+    let parent_plan = fixture.run(&[parent_args.as_slice(), &["--plan"]].concat());
+    assert!(parent_plan.status.success(), "{parent_plan:?}");
+    let parent_plan: serde_json::Value = serde_json::from_slice(&parent_plan.stdout).unwrap();
+    let parent = fixture.run(
+        &[
+            parent_args.as_slice(),
+            &["--confirm", parent_plan["digest"].as_str().unwrap()],
+        ]
+        .concat(),
+    );
+    assert!(parent.status.success(), "{parent:?}");
     let before_update = fixture.authority();
-    let preview = fixture.run(&[
+    let update_preview = [
         "update",
         "--pack",
         "suite",
@@ -109,10 +148,35 @@ fn preview_and_exact_create_update_work_without_stdin() {
         "--member",
         "utilities",
         "--plan",
-    ]);
+    ];
+    let preview = fixture.run(&update_preview);
     assert!(preview.status.success(), "{preview:?}");
     assert_eq!(fixture.authority(), before_update);
     let preview: serde_json::Value = serde_json::from_slice(&preview.stdout).unwrap();
+    assert_eq!(preview["added_members"], serde_json::json!(["utilities"]));
+    assert_eq!(preview["removed_members"], serde_json::json!(["tooling"]));
+    assert_eq!(preview["affected_packs"][1]["pack_id"], "umbrella");
+    let plain = fixture.run_with_format(&update_preview, false);
+    assert!(plain.status.success(), "{plain:?}");
+    assert!(plain.stderr.is_empty());
+    let plain = String::from_utf8(plain.stdout).unwrap();
+    assert!(plain.starts_with("Update saved pack: suite\n"));
+    assert!(plain.contains("Preview only. No files in your tools will change."));
+    assert!(plain.contains("Add to pack: utilities\n"));
+    assert!(plain.contains("Remove from pack: tooling\n"));
+    assert!(plain.contains("Other packs whose revisions will change: 1\n"));
+    let digest = preview["digest"].as_str().unwrap();
+    assert!(plain.contains(&format!("digest: {digest}\n")));
+    assert!(plain.find("Remove from pack:").unwrap() < plain.find("digest:").unwrap());
+    for affected in preview["affected_packs"].as_array().unwrap() {
+        assert!(plain.contains(&format!(
+            "affected pack: {} {} -> {}\n",
+            affected["pack_id"].as_str().unwrap(),
+            affected["prior_revision"].as_str().unwrap(),
+            affected["proposed_revision"].as_str().unwrap(),
+        )));
+    }
+    assert_eq!(fixture.authority(), before_update);
     let updated = fixture.run(&[
         "update",
         "--pack",
