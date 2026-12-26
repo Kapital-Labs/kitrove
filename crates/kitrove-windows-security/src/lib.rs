@@ -1620,10 +1620,10 @@ fn rollback_promoted_handle(
     rollback_parent: &impl AsRawHandle,
     rollback: &std::ffi::OsStr,
 ) -> Result<(), OwnedObjectPromotionError> {
-    rename_handle_relative(handle, rollback_parent, rollback).map_or_else(
-        |_| Err(OwnedObjectPromotionError::RollbackFailed),
-        |()| Err(OwnedObjectPromotionError::Failed),
-    )
+    rename_handle_relative(handle, rollback_parent, rollback)
+        .map_or(Err(OwnedObjectPromotionError::RollbackFailed), |()| {
+            Err(OwnedObjectPromotionError::Failed)
+        })
 }
 
 fn require_distinct_child_names(
