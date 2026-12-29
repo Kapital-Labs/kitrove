@@ -423,3 +423,7 @@ fn transaction_scenario(include_documents: bool) {
     assert_eq!(history.snapshots()[2].snapshot(), &collection);
     assert_eq!(history.snapshots()[2].revision(), &first_revision);
 }
+
+#[cfg(test)]
+#[path = "http_tests.rs"]
+mod http_tests;

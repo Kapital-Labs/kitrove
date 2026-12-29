@@ -51,10 +51,7 @@ impl<T: ControlTransport> SyncBackend for ProtocolBackend<T> {
         Self: 'a;
 
     fn inspect(&self, limits: SyncLimits) -> std::result::Result<RemoteSnapshot, BackendError> {
-        let transport = self.transport.try_borrow().map_err(|_| busy())?;
-        inspect(&self.namespace, &*transport, limits)
-            .map(|selected| selected.remote)
-            .map_err(map_error)
+        self.begin_read(limits)?.inspect(limits)
     }
 
     fn fetch_object(
@@ -62,28 +59,43 @@ impl<T: ControlTransport> SyncBackend for ProtocolBackend<T> {
         descriptor: &ObjectDescriptor,
         limits: SyncLimits,
     ) -> std::result::Result<VerifiedObjectEnvelope, BackendError> {
-        let transport = self.transport.try_borrow().map_err(|_| busy())?;
-        fetch_envelope(&self.namespace, &*transport, descriptor, limits).map_err(map_error)
+        self.begin_read(limits)?.fetch_object(descriptor, limits)
     }
 
     fn begin_read(
         &self,
-        _: SyncLimits,
+        limits: SyncLimits,
     ) -> std::result::Result<Self::ReadSession<'_>, BackendError> {
+        let transport = self.transport.try_borrow().map_err(|_| busy())?;
+        transport.begin_operation(limits).map_err(map_error)?;
         Ok(ProtocolRead {
             namespace: &self.namespace,
-            transport: self.transport.try_borrow().map_err(|_| busy())?,
+            transport,
         })
     }
 
     fn begin_apply(
         &self,
-        _: SyncLimits,
+        limits: SyncLimits,
     ) -> std::result::Result<Self::ApplySession<'_>, BackendError> {
+        let transport = self.transport.try_borrow_mut().map_err(|_| busy())?;
+        transport.begin_operation(limits).map_err(map_error)?;
         Ok(ProtocolApply {
             namespace: &self.namespace,
-            transport: self.transport.try_borrow_mut().map_err(|_| busy())?,
+            transport,
         })
+    }
+}
+
+impl<T: ControlTransport> Drop for ProtocolRead<'_, T> {
+    fn drop(&mut self) {
+        self.transport.end_operation();
+    }
+}
+
+impl<T: ControlTransport> Drop for ProtocolApply<'_, T> {
+    fn drop(&mut self) {
+        self.transport.end_operation();
     }
 }
 
@@ -202,6 +214,7 @@ const fn busy() -> BackendError {
 
 const fn map_error(error: Refusal) -> BackendError {
     match error {
+        Refusal::Busy => busy(),
         Refusal::Invalid => BackendError::new(
             "sync_backend.s3_invalid",
             "remote object or control record failed verification",

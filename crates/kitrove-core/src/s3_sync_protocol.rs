@@ -1,6 +1,6 @@
 //! Offline S3 control-record protocol prototype exercised only by tests.
-//! No provider transport or CLI path exists here. Capability envelopes are encoded
-//! through the production wire codec and independently verified on selected history.
+//! The direct HTTPS transport remains test-gated without a production DNS or CLI path.
+//! Capability envelopes use the verified wire codec and selected-history checks.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
@@ -18,6 +18,7 @@ use crate::{
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 enum Refusal {
+    Busy,
     Invalid,
     Missing,
     Deleted,
@@ -34,6 +35,9 @@ const MAX_KEY_BYTES: usize = 1024;
 const ABSENT_REVISION: &str = "s3:absent:v1";
 
 struct Namespace {
+    region: String,
+    owner: String,
+    bucket: String,
     root: String,
     remote_key: RemoteKey,
 }
@@ -105,7 +109,13 @@ impl Namespace {
         }
         let remote_key = RemoteKey::parse(format!("remote:blake3:{}", hash.finalize().to_hex()))
             .map_err(|_| Refusal::Invalid)?;
-        Ok(Self { root, remote_key })
+        Ok(Self {
+            region: region.to_owned(),
+            owner: owner.to_owned(),
+            bucket: bucket.to_owned(),
+            root,
+            remote_key,
+        })
     }
 
     fn current(&self) -> String {
@@ -244,6 +254,12 @@ enum WriteResult {
 // This interface deliberately exposes observed missing/deleted/denied as distinct
 // classes and carries the bounded body and token from one GET response.
 trait ControlTransport {
+    // A direct transport charges each read/apply session as one bounded operation.
+    // Memory protocol fixtures have no external I/O budget to initialize.
+    fn begin_operation(&self, _limits: SyncLimits) -> Result<()> {
+        Ok(())
+    }
+    fn end_operation(&self) {}
     fn get(&self, key: &str, maximum: u64) -> Result<Option<RemoteObject>>;
     fn prefix_empty(&self, prefix: &str) -> Result<bool>;
     fn put(
@@ -685,5 +701,9 @@ fn publish(
 }
 
 mod backend;
+#[cfg(test)]
+#[path = "s3_http_transport.rs"]
+mod http_transport;
+mod provider_xml;
 #[cfg(test)]
 mod tests;

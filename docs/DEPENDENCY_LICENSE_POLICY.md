@@ -11,6 +11,7 @@ for the locked graph. Those expressions are composed from these approved
 licenses and exception:
 
 - Apache-2.0
+- BSD-2-Clause (standalone only for the pinned test dependency below)
 - BSD-3-Clause
 - BSL-1.0
 - CC0-1.0
@@ -27,6 +28,19 @@ An expression's presence in this list is not advance approval for a new
 dependency. Any lockfile change requires review of the package's source,
 license expression, compatibility, provenance, security advisories, feature
 graph, and whether the dependency is shipped in source or binary form.
+
+The S3 protocol tests use `rusty-s3` 0.12.0 with only its `rustcrypto`
+feature. The standalone BSD-2-Clause expression is restricted to this exact
+name and version under the reviewed lockfile. The crate records source commit
+`261b2cb00d1e3f2cb0a6d4af827a830fc0f73221`. Keep its complete copyright,
+conditions and disclaimer in the generated attribution bundle (LICENSE SHA-256
+`62603b92bdbf27077c33e8abe448a8edcef5ce24c97dbfbb2af5b859047c7a84`).
+
+The lockfile adds 21 packages for request construction, HTTP/1, TLS,
+XML and ephemeral test certificates. The workspace normal and build
+dependencies and their enabled features are unchanged. The transport and
+loopback server compile only for unit tests. Moving the transport into a
+shipping binary requires a new review of that dependency graph.
 
 The macOS-only `calcifer-macos-acl` 0.1.0 dependency is pinned exactly after
 review of its complete source. It is MIT licensed, declares Rust 1.85 support,
