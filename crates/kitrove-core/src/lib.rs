@@ -81,6 +81,8 @@ pub use scripted_skill_trust::{
     ScriptedSkillBundle, ScriptedSkillFile, inspect_scripted_skill_trust,
     load_scripted_skill_bundle, plan_scripted_skill_trust,
 };
+#[cfg(test)]
+mod s3_sync_protocol;
 mod ssh_git_transport;
 mod ssh_known_hosts;
 mod storage_doctor;
@@ -90,6 +92,7 @@ mod sync_journal;
 mod sync_plan;
 mod sync_portable_transaction;
 mod sync_transaction;
+mod sync_wire;
 #[cfg(test)]
 mod test_authority;
 mod update;
@@ -310,8 +313,9 @@ pub use snapshot::{
     PortableSnapshotV1, SnapshotError, native_snapshot_object_kind, portable_snapshot_object_kind,
 };
 pub use sync_backend::{
-    BackendError, PublicationIntent, PublicationStatus, RemoteSnapshot, SyncBackend,
-    SyncBackendApply, SyncBackendRead, VerifiedDocumentObject, VerifiedObjectEnvelope,
+    BackendError, ConditionalWriteObservation, PublicationIntent, PublicationStatus,
+    RemoteSnapshot, SyncBackend, SyncBackendApply, SyncBackendRead, VerifiedDocumentObject,
+    VerifiedObjectEnvelope,
 };
 pub use sync_base_store::{RetainedSyncBase, SyncBaseStore, SyncBaseStoreError};
 pub use sync_journal::{SyncJournal, SyncJournalError, SyncJournalPhase};

@@ -42,3 +42,26 @@ Manifest components, decoded object count, individual and aggregate decoded obje
 ## Supersession
 
 This ADR is superseded only by a reviewed merge version that preserves pure three-way ancestry, component provenance, derived-state recomputation, conflict-before-authority, and conservative fidelity.
+
+### Exact document revision retention (reviewed follow-up)
+
+Verified instruction, prompt command, agent, and MCP document objects already
+participate in snapshot bootstrap. A retained base containing one of these
+assets previously prevented every later synchronization, even when both
+machines still had the exact base revision and only skills had changed.
+
+An object-backed document asset of one of those four kinds may now pass through
+when its complete asset record is equal in base, local, and remote. No component
+selection or document fidelity derivation occurs for that asset. The existing
+snapshot document validator checks every referenced object, its kind and format,
+its agent-active content class, and the applicable credential restrictions.
+Manifest validation verifies the complete existing asset revision, and the
+merged pack revisions and lock are regenerated as usual. A mismatch, missing
+object, failed risk check, or typed conflict produces no merged authority.
+
+Document additions, changes, deletions and metadata-only assets continue through
+the existing conservative conflict policy. The exception does not introduce
+semantic document merging or change application approval, backend transport,
+local trust, credential resolution, or receipt authority. Regression coverage
+includes retained-base synchronization with independent skill changes, document
+risk and format checks, and continued refusal of document changes and deletion.
