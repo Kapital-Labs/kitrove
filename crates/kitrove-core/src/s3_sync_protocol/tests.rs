@@ -1331,3 +1331,45 @@ fn prospective_prepare_rejects_history_extension_before_creating_intent() {
 }
 
 mod backend_tests;
+
+// The TLS fixture never writes its key to disk or alters system trust.
+// Use the existing ring provider and only rcgen's certificate encoder.
+pub(super) fn synthetic_tls_for_host(
+    host: &str,
+) -> (
+    rustls::pki_types::CertificateDer<'static>,
+    rustls::pki_types::PrivatePkcs8KeyDer<'static>,
+) {
+    use ring::{
+        rand::SystemRandom,
+        signature::{ECDSA_P256_SHA256_ASN1_SIGNING, EcdsaKeyPair, KeyPair},
+    };
+
+    struct FixtureKey(EcdsaKeyPair);
+    impl rcgen::PublicKeyData for FixtureKey {
+        fn der_bytes(&self) -> &[u8] {
+            self.0.public_key().as_ref()
+        }
+        fn algorithm(&self) -> &'static rcgen::SignatureAlgorithm {
+            &rcgen::PKCS_ECDSA_P256_SHA256
+        }
+    }
+    impl rcgen::SigningKey for FixtureKey {
+        fn sign(&self, msg: &[u8]) -> std::result::Result<Vec<u8>, rcgen::Error> {
+            self.0
+                .sign(&SystemRandom::new(), msg)
+                .map(|signature| signature.as_ref().to_vec())
+                .map_err(|_| rcgen::Error::RemoteKeyError)
+        }
+    }
+
+    let rng = SystemRandom::new();
+    let algorithm = &ECDSA_P256_SHA256_ASN1_SIGNING;
+    let encoded = EcdsaKeyPair::generate_pkcs8(algorithm, &rng).unwrap();
+    let key = FixtureKey(EcdsaKeyPair::from_pkcs8(algorithm, encoded.as_ref(), &rng).unwrap());
+    let mut params = rcgen::CertificateParams::new(vec![host.to_owned()]).unwrap();
+    params.serial_number = Some(1_u64.into());
+    params.extended_key_usages = vec![rcgen::ExtendedKeyUsagePurpose::ServerAuth];
+    let cert = params.self_signed(&key).unwrap();
+    (cert.der().clone(), encoded.as_ref().to_vec().into())
+}

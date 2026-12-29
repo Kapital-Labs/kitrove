@@ -241,8 +241,9 @@ an account the user controls. It is not a hosted Kitrove service or a registry.
   portable manifests, evidence or transferred machine state. No implicit execution,
   trust, automatic approval, or replacement of tool provenance with bucket location.
 
-Cloud implementation, provider accounts and paid infrastructure are not part of the
-current increment. Locally authored packs are defined in
+The [offline S3 tests](review/s3-transport.md) cover conditional publication,
+recovery and HTTPS against a local test server. Live provider access and
+user-facing cloud sync are still pending. Locally authored packs are defined in
 [ADR-0056](adr/0056-locally-authored-packs.md); bounded synthetic skill acceptance
 passed as described above. Provider-specific acceptance remains future work.
 

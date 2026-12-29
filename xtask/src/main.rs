@@ -11,7 +11,7 @@ mod release_archive;
 mod release_staging;
 
 const REVIEWED_CARGO_LOCK_BLAKE3: &str =
-    "615b8b76d182dd5400ef38edd2368cf151d3048cb94833d51bcf55194119b648";
+    "9d8d1872de3f77cb9d231f2ce6a475b4d03fb390ed2c7ab54e6b49f8b446d3de";
 const DASHBOARD_TRANSPORT: &str = "crates/kitrove-cli/src/dashboard/http.rs";
 const REVIEWED_DASHBOARD_TRANSPORT_BLAKE3: &str =
     "c1673e9f2b26dff0d48de36c3c47c5aee78de99668d39b123ddd4dd10b4d8095";
@@ -900,7 +900,7 @@ fn dependency_license_inventory(root: &Path) -> Result<(String, serde_json::Valu
                 ));
             }
         } else {
-            if !license_expression_allowed(license) {
+            if !dependency_license_allowed(name, version, license) {
                 return Err(format!(
                     "third-party package {name} {version} has unreviewed license expression {license:?}"
                 ));
@@ -1152,6 +1152,15 @@ fn metadata_string<'a>(package: &'a serde_json::Value, field: &str) -> Result<&'
         .get(field)
         .and_then(serde_json::Value::as_str)
         .ok_or_else(|| format!("Cargo metadata package has no string {field:?} field"))
+}
+
+fn dependency_license_allowed(name: &str, version: &str, expression: &str) -> bool {
+    // Only the reviewed signer in the locked S3 test graph declares BSD-2-Clause alone.
+    license_expression_allowed(expression)
+        || matches!(
+            (name, version, expression),
+            ("rusty-s3", "0.12.0", "BSD-2-Clause")
+        )
 }
 
 fn license_expression_allowed(expression: &str) -> bool {
@@ -1948,6 +1957,32 @@ x86_64-pc-windows-msvc = ["kitrove"]
             let invalid = valid.replace("\njobs:\n", &format!("\n{extra}jobs:\n"));
             assert!(!release_trigger_is_tag_push_only(&invalid));
         }
+    }
+
+    #[test]
+    fn standalone_bsd_two_clause_is_scoped_to_the_reviewed_signer() {
+        use super::dependency_license_allowed;
+        assert!(!license_expression_allowed("BSD-2-Clause"));
+        assert!(dependency_license_allowed(
+            "rusty-s3",
+            "0.12.0",
+            "BSD-2-Clause"
+        ));
+        assert!(!dependency_license_allowed(
+            "rusty-s3",
+            "0.12.1",
+            "BSD-2-Clause"
+        ));
+        assert!(!dependency_license_allowed(
+            "other",
+            "0.12.0",
+            "BSD-2-Clause"
+        ));
+        assert!(!dependency_license_allowed(
+            "rusty-s3",
+            "0.12.0",
+            "GPL-3.0-only"
+        ));
     }
 
     #[test]
