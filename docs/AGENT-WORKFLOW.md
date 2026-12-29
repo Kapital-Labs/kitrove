@@ -126,10 +126,11 @@ uses the existing receipt-backed atomic transaction. It does not install tools,
 move credentials, grant executable trust, or overwrite unmanaged destinations.
 Do not automatically approve a newly generated digest after a stale-plan error.
 
-A pending or invalid batch journal stops this unattended path. Handle recovery
-explicitly through the existing operator workflow, review its outcome, then
-generate and approve a new plan. Do not delete journals or local state to force
-the command through. The ordinary interactive `apply` workflow is unchanged.
+A pending or invalid batch journal stops both `--non-interactive plan` and
+confirmed apply before they produce a new approval or perform a write. Handle
+recovery explicitly through the existing operator workflow, review its outcome,
+then generate and approve a new plan. Do not delete journals or local state to
+force the command through. The ordinary interactive `apply` workflow is unchanged.
 
 ## Pack authoring
 

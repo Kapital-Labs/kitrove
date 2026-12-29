@@ -41,7 +41,7 @@ class ProcessTests(unittest.TestCase):
         config = self.fixture('import os,sys,json\n'
             'assert not sys.stdin.buffer.read()\n'
             'assert "PILOT_PRIVATE_CANARY" not in os.environ\n'
-            'assert sys.argv[1:4] == ["--json-errors","pack","list"]\n'
+            'assert sys.argv[1:5] == ["--json-errors","--non-interactive","pack","list"]\n'
             'print(json.dumps({"home":os.environ["HOME"]}))\n')
         before = {str(p): (p.stat().st_mtime_ns, p.read_bytes())
                   for p in self.root.rglob('*') if p.is_file()}

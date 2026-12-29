@@ -63,7 +63,8 @@ The config accepts exactly:
 The illustrative hash is deliberately invalid. Do not copy an installed Homebrew
 binary or assign trust based on this example. Independently verify a public
 artifact and its provenance, then copy only the verified executable into the
-private fixture. Seed the public inert sample using existing CLI previews and
+private fixture. Use a reviewed CLI that supports `--non-interactive` (0.1.8 or
+later). Seed the public inert sample using existing CLI previews and
 separate confirmations with explicit HOME/state/collection paths. Close the
 seed operation before taking the read-only snapshot. The [prior CLI demo](DEMO.md)
 describes these seed operations; they are fixture writes, not server tools.

@@ -70,8 +70,8 @@ class TransportTests(unittest.TestCase):
         listing = {'schema_version': 1, 'operation': 'pack_list', 'packs': [pack()]}
         body = ('import sys,json,os\nassert "PILOT_PRIVATE_CANARY" not in os.environ\n'
                 f'listing={listing!r}\ninspection={inspect!r}\nplan={plan()!r}\n'
-                'value=inspection if sys.argv[2:4]==["pack","inspect"] else '
-                '(listing if sys.argv[2:4]==["pack","list"] else plan)\nprint(json.dumps(value))\n')
+                'value=inspection if sys.argv[3:5]==["pack","inspect"] else '
+                '(listing if sys.argv[3:5]==["pack","list"] else plan)\nprint(json.dumps(value))\n')
         self.start(body)
         self.assertEqual(self.call('list_packs', {})['result']['structuredContent']['packs'][0]['member_count'], 1)
         out = self.call('preview_pack', {'pack_id': 'starter-review', 'target': 'opencode'}, 3)

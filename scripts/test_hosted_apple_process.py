@@ -46,7 +46,10 @@ class HostedAppleProcessTests(unittest.TestCase):
             script = '''
 import pathlib, subprocess, sys
 child = subprocess.Popen([sys.executable, '-c', 'pass'], start_new_session=True)
-pathlib.Path(sys.argv[1]).write_text(str(child.pid))
+ready = pathlib.Path(sys.argv[1])
+pending = ready.with_suffix('.pending')
+pending.write_text(str(child.pid))
+pending.replace(ready)
 sys.stdin.readline()
 child.wait(timeout=5)
 '''
@@ -308,8 +311,9 @@ time.sleep(30)
             fixture = '''
 import pathlib, subprocess, sys, time
 child = subprocess.Popen([sys.executable, '-c',
-    'import os,signal,sys,time; signal.signal(signal.SIGTERM, signal.SIG_IGN); '
-    'open(sys.argv[1], "w").write(str(os.getpid())); time.sleep(30)', sys.argv[1]],
+    'import os,pathlib,signal,sys,time; signal.signal(signal.SIGTERM, signal.SIG_IGN); '
+    'ready = pathlib.Path(sys.argv[1]); pending = ready.with_suffix(".pending"); '
+    'pending.write_text(str(os.getpid())); pending.replace(ready); time.sleep(30)', sys.argv[1]],
     stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 while not pathlib.Path(sys.argv[1]).exists():
     time.sleep(0.01)

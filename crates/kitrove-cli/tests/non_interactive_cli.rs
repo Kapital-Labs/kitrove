@@ -291,6 +291,26 @@ fn guarded_exact_approval_retains_existing_plan_and_commit_contract() {
         json(&fixture.guarded(&["plan", "--asset", "review", "--target", "codex", "--json"]));
     let after_adoption = fixture.authority();
     let destination = fixture.home.join(".agents/skills/review/SKILL.md");
+    let journal = fixture.state.join(".kitrove/atomic-apply-journal.json");
+    fs::create_dir_all(journal.parent().unwrap()).unwrap();
+    let invalid_journal = b"synthetic invalid recovery authority";
+    kitrove_testkit::owned_fixture::create(&journal, invalid_journal);
+    let diagnostic_plan = json(
+        &fixture
+            .command()
+            .args(["plan", "--asset", "review", "--target", "codex", "--json"])
+            .stdin(Stdio::null())
+            .output()
+            .unwrap(),
+    );
+    assert_eq!(diagnostic_plan["batch_digest"], plan["batch_digest"]);
+    let guarded_plan =
+        fixture.guarded(&["plan", "--asset", "review", "--target", "codex", "--json"]);
+    error(&guarded_plan, "apply.batch_journal_invalid", 1);
+    assert_eq!(fixture.authority(), after_adoption);
+    assert_eq!(fs::read(&journal).unwrap(), invalid_journal);
+    assert!(!destination.exists());
+    fs::remove_file(journal).unwrap();
     let refused = fixture.guarded(&[
         "apply",
         "--asset",
