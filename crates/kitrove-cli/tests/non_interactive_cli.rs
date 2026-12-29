@@ -292,9 +292,24 @@ fn guarded_exact_approval_retains_existing_plan_and_commit_contract() {
     let after_adoption = fixture.authority();
     let destination = fixture.home.join(".agents/skills/review/SKILL.md");
     let journal = fixture.state.join(".kitrove/atomic-apply-journal.json");
-    fs::create_dir_all(journal.parent().unwrap()).unwrap();
     let invalid_journal = b"synthetic invalid recovery authority";
-    kitrove_testkit::owned_fixture::create(&journal, invalid_journal);
+    assert!(!journal.try_exists().unwrap());
+    #[cfg(windows)]
+    {
+        // Reach the parser with the same protected DACL as a real private journal.
+        kitrove_windows_security::ensure_private_directory_for_tests(journal.parent().unwrap())
+            .unwrap();
+        kitrove_windows_security::write_current_user_owned_file_for_tests(
+            &journal,
+            invalid_journal,
+        )
+        .unwrap();
+    }
+    #[cfg(not(windows))]
+    {
+        fs::create_dir_all(journal.parent().unwrap()).unwrap();
+        kitrove_testkit::owned_fixture::create(&journal, invalid_journal);
+    }
     let diagnostic_plan = json(
         &fixture
             .command()
