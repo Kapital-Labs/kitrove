@@ -183,6 +183,13 @@ apply and validate
 publish portable result
 ```
 
+Existing instruction, prompt command, agent, and MCP assets can be retained
+across a synchronization when their complete base, local, and remote records
+match and the referenced document objects pass validation. This allows unrelated
+skill edits to synchronize. Changed or new document assets in a retained-base
+merge still require a separate reviewed merge policy. See
+[ADR-0022](adr/0022-pure-conservative-semantic-merge.md).
+
 Git conflict markers are a fallback, not the primary user experience.
 
 ## Conflict granularity

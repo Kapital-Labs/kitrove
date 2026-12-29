@@ -188,7 +188,10 @@ fn commit_sync_transaction_inner<B: SyncBackend>(
     let bases = SyncBaseStore::from_private_state_store(&state).map_err(base_error)?;
     let mut session = backend.begin_apply(limits).map_err(backend_error)?;
     let remote = session.inspect(limits).map_err(backend_error)?;
-    if remote.revision() != plan.remote_revision() || remote.snapshot() != plan.remote_snapshot() {
+    if remote.revision() != plan.remote_revision()
+        || remote.snapshot() != plan.remote_snapshot()
+        || remote.conditional_observation() != plan.remote_conditional_observation()
+    {
         return Err(stale_remote());
     }
     revalidate_downloads(&mut session, plan, merged_objects, limits)?;
@@ -212,6 +215,11 @@ fn commit_sync_transaction_inner<B: SyncBackend>(
                 .map_err(backend_error)
         })
         .transpose()?;
+    if publication.as_ref().is_some_and(|(_, intent)| {
+        intent.conditional_observation() != plan.remote_conditional_observation()
+    }) {
+        return Err(stale_remote());
+    }
 
     let mut journal = SyncJournal::prepared(
         plan,
@@ -260,6 +268,18 @@ fn commit_sync_transaction_inner<B: SyncBackend>(
                 "sync.test_interrupted",
                 "synchronization was interrupted after remote publication",
             ));
+        }
+    } else if journal.prior_conditional_observation().is_some() {
+        // A conditional backend does not hold a remote-wide lock during local staging.
+        // This observation linearizes the receipt against the approved snapshot. A later
+        // publication can supersede that snapshot before local commit; the retained base
+        // still records the approved logical revision for the next synchronization.
+        let remote = session.inspect(limits).map_err(backend_error)?;
+        if remote.revision() != journal.prior_remote_revision()
+            || remote.snapshot() != plan.remote_snapshot()
+            || remote.conditional_observation() != journal.prior_conditional_observation()
+        {
+            return Err(stale_remote());
         }
     }
     advance_journal(
@@ -423,6 +443,17 @@ fn recover_with_stores(
                     &local,
                     limits,
                 )?;
+                if journal.prior_conditional_observation().is_some() {
+                    // Even a backend reporting Ready must still match the exact durable
+                    // predicate for a retry. The subsequent write must use that predicate.
+                    let remote = session.inspect(limits).map_err(|_| recovery_blocked())?;
+                    if remote.revision() != journal.prior_remote_revision()
+                        || remote.conditional_observation()
+                            != journal.prior_conditional_observation()
+                    {
+                        return Err(recovery_blocked());
+                    }
+                }
                 if journal.phase() == SyncJournalPhase::Prepared {
                     advance_journal(
                         state,
@@ -449,7 +480,21 @@ fn recover_with_stores(
         }
     } else {
         let remote = session.inspect(limits).map_err(backend_error)?;
+        // Before the durable read observation, enforce the exact approved token.
+        // Afterwards a refreshed present token for the same verified snapshot is
+        // sufficient to finish local/base recovery. We never retry a remote write
+        // in this branch, and a missing conditional observation still blocks it.
+        let observation_matches = if journal.phase() >= SyncJournalPhase::RemotePublished
+            && journal.prior_conditional_observation().is_some()
+        {
+            remote
+                .conditional_observation()
+                .is_some_and(|observation| observation.token().is_some())
+        } else {
+            remote.conditional_observation() == journal.prior_conditional_observation()
+        };
         if remote.revision() != journal.proposed_remote_revision()
+            || !observation_matches
             || remote
                 .snapshot()
                 .is_none_or(|snapshot| snapshot.snapshot_digest() != merged.snapshot_digest())
@@ -1542,6 +1587,8 @@ mod tests {
         FilesystemSyncBackend, RemoteSnapshot, SyncPlanOutcome, VerifiedSkillObjectCatalog,
         plan_sync,
     };
+
+    mod conditional_tests;
 
     fn snapshot(binding: Option<&str>) -> PortableSnapshotV1 {
         PortableSnapshotV1::new(

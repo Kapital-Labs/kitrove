@@ -8,8 +8,8 @@ use kitrove_model::{
 
 use crate::merge::validate_manifest_object_risk;
 use crate::{
-    PortableSnapshotV1, RemoteSnapshot, TierOneCapabilities, VerifiedSkillObjectCatalog,
-    merge_manifests,
+    ConditionalWriteObservation, PortableSnapshotV1, RemoteSnapshot, TierOneCapabilities,
+    VerifiedSkillObjectCatalog, merge_manifests,
 };
 
 /// Relationship between the merged snapshot and the two observed sides.
@@ -66,10 +66,12 @@ pub struct SyncPlan {
     base: Option<SyncBaseInput>,
     remote_revision: RemoteRevision,
     remote_snapshot: Option<PortableSnapshotV1>,
+    remote_conditional_observation: Option<ConditionalWriteObservation>,
     merged: PortableSnapshotV1,
     upload: BTreeSet<ObjectDescriptor>,
     download: BTreeSet<ObjectDescriptor>,
     digest: ContentHash,
+    unconditional_plan_digest: Option<ContentHash>,
 }
 
 impl SyncPlan {
@@ -98,6 +100,12 @@ impl SyncPlan {
         self.remote_snapshot.as_ref()
     }
 
+    /// Returns the exact optional backend predicate bound in the approved plan digest.
+    #[must_use]
+    pub const fn remote_conditional_observation(&self) -> Option<&ConditionalWriteObservation> {
+        self.remote_conditional_observation.as_ref()
+    }
+
     #[must_use]
     pub const fn merged(&self) -> &PortableSnapshotV1 {
         &self.merged
@@ -116,6 +124,11 @@ impl SyncPlan {
     #[must_use]
     pub const fn digest(&self) -> &ContentHash {
         &self.digest
+    }
+
+    /// Only conditional plans retain the original v1 digest for durable predicate validation.
+    pub(crate) const fn unconditional_plan_digest(&self) -> Option<&ContentHash> {
+        self.unconditional_plan_digest.as_ref()
     }
 }
 
@@ -201,6 +214,7 @@ pub fn plan_sync(
     }
     let remote_revision = remote.revision().clone();
     let remote_snapshot = remote.snapshot().cloned();
+    let remote_conditional_observation = remote.conditional_observation().cloned();
     let (merged, disposition) = match (&base, &remote_snapshot) {
         (None, None) if manifest_empty(local.manifest()) => {
             return Err(planning_error(
@@ -269,7 +283,7 @@ pub fn plan_sync(
         .difference(local.objects())
         .cloned()
         .collect();
-    let digest = plan_digest(
+    let v1_digest = plan_digest(
         disposition,
         &local,
         base.as_ref(),
@@ -280,16 +294,25 @@ pub fn plan_sync(
         &download,
         limits,
     )?;
+    let (digest, unconditional_plan_digest) = match &remote_conditional_observation {
+        Some(observation) => (
+            conditional_plan_digest(&v1_digest, observation),
+            Some(v1_digest),
+        ),
+        None => (v1_digest, None),
+    };
     Ok(SyncPlanOutcome::Ready(Box::new(SyncPlan {
         disposition,
         local,
         base,
         remote_revision,
         remote_snapshot,
+        remote_conditional_observation,
         merged,
         upload,
         download,
         digest,
+        unconditional_plan_digest,
     })))
 }
 
@@ -423,6 +446,27 @@ fn plan_digest(
         ContentHash::parse(format!("blake3:{}", hasher.finalize().to_hex()))
             .expect("BLAKE3 produces a valid content hash"),
     )
+}
+
+/// Binds the exact CAS observation to the ordinary v1 digest. The separate
+/// frame lets recovery verify the durable predicate using the original approval
+/// digest without re-planning against a potentially changed remote.
+pub(crate) fn conditional_plan_digest(
+    unconditional_plan_digest: &ContentHash,
+    observation: &ConditionalWriteObservation,
+) -> ContentHash {
+    let mut hasher = blake3::Hasher::new();
+    hasher.update(b"kitrove-sync-conditional-plan-v1\0");
+    write(&mut hasher, unconditional_plan_digest.as_str().as_bytes());
+    match observation.token() {
+        Some(token) => {
+            write(&mut hasher, b"present");
+            write(&mut hasher, token.as_bytes());
+        }
+        None => write(&mut hasher, b"absent"),
+    }
+    ContentHash::parse(format!("blake3:{}", hasher.finalize().to_hex()))
+        .expect("BLAKE3 produces a valid content hash")
 }
 
 const fn disposition_tag(disposition: SyncDisposition) -> &'static [u8] {

@@ -9,6 +9,7 @@ use kitrove_model::{
     ObjectDescriptor, PortablePath, PublicationId, RemoteRevision, SnapshotObjectKind, SyncLimits,
 };
 use kitrove_prompt_commands::{StoredNativePromptCommand, StoredPromptCommand};
+use serde::{Deserialize, Serialize};
 
 use crate::{
     NativeExtensionObject, ObjectInstallOutcome, ObjectMutationError, ObjectStore,
@@ -555,11 +556,58 @@ impl Debug for VerifiedObjectEnvelope {
     }
 }
 
+/// Exact opaque compare-and-swap observation, independent of the logical revision.
+/// A present token is bounded, non-secret printable ASCII interpreted by its backend.
+#[derive(Clone, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(transparent)]
+pub struct ConditionalWriteObservation(ConditionalWriteState);
+
+#[derive(Clone, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "state", rename_all = "snake_case", deny_unknown_fields)]
+enum ConditionalWriteState {
+    // Struct variant ensures unknown fields on the absence case are rejected by serde.
+    Absent {},
+    Present { token: RemoteRevision },
+}
+
+impl ConditionalWriteObservation {
+    /// Represents an observed absence, distinct from a backend without conditional observations.
+    #[must_use]
+    pub const fn absent() -> Self {
+        Self(ConditionalWriteState::Absent {})
+    }
+
+    /// Preserves the exact opaque token returned with a present snapshot.
+    pub fn present(token: impl Into<String>) -> Result<Self, BackendError> {
+        let token = RemoteRevision::parse(token).map_err(|_| conditional_observation_invalid())?;
+        Ok(Self(ConditionalWriteState::Present { token }))
+    }
+
+    /// Returns the exact backend token when the approved observation was present.
+    #[must_use]
+    pub fn token(&self) -> Option<&str> {
+        match &self.0 {
+            ConditionalWriteState::Absent {} => None,
+            ConditionalWriteState::Present { token } => Some(token.as_str()),
+        }
+    }
+}
+
+impl Debug for ConditionalWriteObservation {
+    fn fmt(&self, formatter: &mut Formatter<'_>) -> fmt::Result {
+        formatter
+            .debug_struct("ConditionalWriteObservation")
+            .field("present", &self.token().is_some())
+            .finish_non_exhaustive()
+    }
+}
+
 /// A mutation-free view of current remote snapshot authority.
 #[derive(Clone, Eq, PartialEq)]
 pub struct RemoteSnapshot {
     revision: RemoteRevision,
     snapshot: Option<PortableSnapshotV1>,
+    conditional_observation: Option<ConditionalWriteObservation>,
 }
 
 impl RemoteSnapshot {
@@ -569,6 +617,7 @@ impl RemoteSnapshot {
         Self {
             revision,
             snapshot: None,
+            conditional_observation: None,
         }
     }
 
@@ -578,10 +627,29 @@ impl RemoteSnapshot {
         Self {
             revision,
             snapshot: Some(snapshot),
+            conditional_observation: None,
         }
     }
 
-    /// Returns the exact opaque revision inspected with this snapshot.
+    /// Binds the opaque conditional-write observation obtained with this snapshot.
+    pub fn with_conditional_observation(
+        mut self,
+        observation: ConditionalWriteObservation,
+    ) -> Result<Self, BackendError> {
+        if self.snapshot.is_some() != observation.token().is_some() {
+            return Err(conditional_observation_invalid());
+        }
+        self.conditional_observation = Some(observation);
+        Ok(self)
+    }
+
+    /// Returns the backend's separate conditional-write observation, if required.
+    #[must_use]
+    pub const fn conditional_observation(&self) -> Option<&ConditionalWriteObservation> {
+        self.conditional_observation.as_ref()
+    }
+
+    /// Returns the logical revision inspected with this snapshot.
     #[must_use]
     pub const fn revision(&self) -> &RemoteRevision {
         &self.revision
@@ -608,6 +676,7 @@ impl Debug for RemoteSnapshot {
 pub struct PublicationIntent {
     encoded: String,
     proposed_revision: RemoteRevision,
+    conditional_observation: Option<ConditionalWriteObservation>,
 }
 
 impl PublicationIntent {
@@ -629,7 +698,24 @@ impl PublicationIntent {
         Ok(Self {
             encoded,
             proposed_revision,
+            conditional_observation: None,
         })
+    }
+
+    /// Attaches the exact prior observation required by a conditional publication.
+    #[must_use]
+    pub fn with_conditional_observation(
+        mut self,
+        observation: ConditionalWriteObservation,
+    ) -> Self {
+        self.conditional_observation = Some(observation);
+        self
+    }
+
+    /// Returns the durable prior conditional-write observation for this intent.
+    #[must_use]
+    pub const fn conditional_observation(&self) -> Option<&ConditionalWriteObservation> {
+        self.conditional_observation.as_ref()
     }
 
     /// Returns the exact backend-owned bytes for durable persistence.
@@ -638,7 +724,9 @@ impl PublicationIntent {
         &self.encoded
     }
 
-    /// Returns the proposed revision for exact journal and base binding.
+    /// Returns the deterministic proposed logical revision for exact journal and base binding.
+    /// A conditional backend must know this value before its publication request; the
+    /// provider's eventual response token is independent of this revision.
     #[must_use]
     pub const fn proposed_revision(&self) -> &RemoteRevision {
         &self.proposed_revision
@@ -717,9 +805,10 @@ impl Display for BackendError {
 
 impl Error for BackendError {}
 
-/// Exclusive backend session held after local locks for exact apply revalidation.
+/// Backend apply session held after local locks for exact apply revalidation.
+/// Conditional transports rely on the durable comparison predicate for remote exclusion.
 pub trait SyncBackendApply {
-    /// Reinspects current remote authority under the backend apply lock.
+    /// Reinspects current remote authority within the backend apply session.
     fn inspect(&mut self, limits: SyncLimits) -> Result<RemoteSnapshot, BackendError>;
 
     /// Fetches and verifies one exact immutable object under the same session.
@@ -729,7 +818,9 @@ pub trait SyncBackendApply {
         limits: SyncLimits,
     ) -> Result<VerifiedObjectEnvelope, BackendError>;
 
-    /// Deterministically prepares the exact backend-private conditional publication.
+    /// Deterministically prepares the exact backend-private conditional publication without mutation.
+    /// For a separate conditional-write observation, bind the observed predicate to the returned
+    /// intent. Core verifies it against the approved plan before making the intent durable.
     fn prepare_publication(
         &mut self,
         expected: &RemoteRevision,
@@ -740,6 +831,8 @@ pub trait SyncBackendApply {
     ) -> Result<PublicationIntent, BackendError>;
 
     /// Attempts only the supplied exact durable publication intent.
+    /// A conditional transport must use the intent's exact predicate without refreshing it,
+    /// and refuse intents missing that required predicate.
     fn publish(
         &mut self,
         intent: &PublicationIntent,
@@ -749,6 +842,9 @@ pub trait SyncBackendApply {
     ) -> Result<PublicationStatus, BackendError>;
 
     /// Reconciles only the supplied exact durable publication intent.
+    /// Published must prove the intent's publication identity and exact proposed body
+    /// in the selected lineage, including after an ambiguous or lost acknowledgement.
+    /// Finding a proposed immutable object or matching snapshot alone is insufficient.
     fn reconcile(
         &mut self,
         intent: &PublicationIntent,
@@ -756,7 +852,9 @@ pub trait SyncBackendApply {
     ) -> Result<PublicationStatus, BackendError>;
 }
 
-/// Mutation-free backend session used to bind one plan to a stable remote view.
+/// Mutation-free backend session used to bind one plan to an observed remote view.
+/// For conditional transports, a verified inspection is the linearization point of that
+/// remote snapshot. No remote lock prevents a later publication from superseding it.
 pub trait SyncBackendRead {
     /// Inspects current remote authority under the backend read session.
     fn inspect(&mut self, limits: SyncLimits) -> Result<RemoteSnapshot, BackendError>;
@@ -800,7 +898,7 @@ pub trait SyncBackend: sealed::Sealed {
     /// Acquires a mutation-free session without creating absent backend state.
     fn begin_read(&self, limits: SyncLimits) -> Result<Self::ReadSession<'_>, BackendError>;
 
-    /// Acquires the exclusive backend apply session after local locks.
+    /// Acquires the backend apply session after local locks.
     fn begin_apply(&self, limits: SyncLimits) -> Result<Self::ApplySession<'_>, BackendError>;
 }
 
@@ -820,6 +918,13 @@ fn descriptor_for(
             .ok_or_else(object_too_large)?;
     }
     ObjectDescriptor::new(kind, root, object_hash, encoded_len).map_err(|_| object_invalid())
+}
+
+const fn conditional_observation_invalid() -> BackendError {
+    BackendError::new(
+        "sync_backend.conditional_observation_invalid",
+        "conditional-write observation is invalid for the remote authority",
+    )
 }
 
 const fn history_unsupported() -> BackendError {
@@ -919,6 +1024,40 @@ pub(crate) mod tests {
                 .is_err()
         );
         drop(stale);
+    }
+
+    #[test]
+    fn conditional_observations_validate_bounded_tokens_and_presence() {
+        for invalid in [
+            String::new(),
+            "x".repeat(1025),
+            "bad\r\ntoken".to_owned(),
+            "é".to_owned(),
+        ] {
+            assert!(ConditionalWriteObservation::present(invalid).is_err());
+        }
+        let observation = ConditionalWriteObservation::present("\"EXACT-OPAQUE-TOKEN\"").unwrap();
+        assert_eq!(observation.token(), Some("\"EXACT-OPAQUE-TOKEN\""));
+        assert!(!format!("{observation:?}").contains("EXACT-OPAQUE-TOKEN"));
+        let encoded = serde_json::to_string(&observation).unwrap();
+        assert_eq!(
+            serde_json::from_str::<ConditionalWriteObservation>(&encoded).unwrap(),
+            observation
+        );
+        assert!(
+            serde_json::from_str::<ConditionalWriteObservation>(
+                r#"{"state":"present","token":""}"#
+            )
+            .is_err()
+        );
+        assert!(
+            serde_json::from_str::<ConditionalWriteObservation>(
+                r#"{"state":"absent","token":"unexpected"}"#
+            )
+            .is_err()
+        );
+        let remote = RemoteSnapshot::absent(RemoteRevision::parse("logical-absent").unwrap());
+        assert!(remote.with_conditional_observation(observation).is_err());
     }
 
     #[test]

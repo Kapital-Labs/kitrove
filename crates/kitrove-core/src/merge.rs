@@ -656,6 +656,11 @@ struct AssetDraft {
     required_bindings: BTreeSet<BindingName>,
 }
 
+enum MergedAssetDraft {
+    Derive(AssetDraft),
+    RetainDocument(Asset),
+}
+
 #[derive(Clone, Eq, PartialEq)]
 struct PackSourceDraft {
     source: Source,
@@ -701,7 +706,13 @@ pub fn merge_manifests(
 
     let mut assets = BTreeMap::new();
     for (id, draft) in drafts {
-        let asset = derive_asset(draft, objects, capabilities)?;
+        let asset = match draft {
+            MergedAssetDraft::Derive(draft) => derive_asset(draft, objects, capabilities)?,
+            MergedAssetDraft::RetainDocument(asset) => {
+                validate_document_snapshot_asset(&asset, objects)?;
+                asset
+            }
+        };
         assets.insert(id, asset);
     }
     let required_bindings = merge_bindings(base, local, remote);
@@ -813,7 +824,7 @@ fn merge_assets(
     remote: &EnvironmentManifest,
     conflicts: &mut Vec<SyncConflict>,
     limits: SyncLimits,
-) -> Result<BTreeMap<AssetId, AssetDraft>, SemanticMergeError> {
+) -> Result<BTreeMap<AssetId, MergedAssetDraft>, SemanticMergeError> {
     let ids: BTreeSet<_> = base
         .assets
         .keys()
@@ -857,6 +868,18 @@ fn merge_assets(
             }
             (None, Some(asset), None) | (None, None, Some(asset)) => Some(draft_from_asset(asset)),
             (None, Some(asset), Some(_)) => Some(draft_from_asset(asset)),
+            (Some(base), Some(local), Some(remote))
+                if matches!(
+                    base.kind,
+                    AssetKind::Instruction | AssetKind::Command | AssetKind::Agent | AssetKind::Mcp
+                ) && (base.portable.is_some() || !base.native_variants.is_empty())
+                    && base == local
+                    && base == remote =>
+            {
+                // An exact common document revision needs no component or fidelity derivation.
+                drafts.insert(id, MergedAssetDraft::RetainDocument(base.clone()));
+                continue;
+            }
             (Some(base), Some(local), Some(remote)) => {
                 merge_existing_asset(base, local, remote, conflicts, limits)?
             }
@@ -897,7 +920,7 @@ fn merge_assets(
                     limits,
                 )?;
             }
-            drafts.insert(id, draft);
+            drafts.insert(id, MergedAssetDraft::Derive(draft));
         }
     }
     Ok(drafts)

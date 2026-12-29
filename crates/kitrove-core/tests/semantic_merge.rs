@@ -5,14 +5,22 @@ use kitrove_agent_skills::{
     CapturedFile, CapturedTree, FileMode, NativeSkillObject, SkillSourceLayout, StoredSkillTree,
     hash_tree,
 };
+use kitrove_agents::{Agent, AgentDescription, AgentInstructions, AgentName, StoredAgent};
 use kitrove_core::{
-    TierOneCapabilities, VerifiedSkillObjectCatalog, derive_lockfile, merge_manifests,
+    PortableSnapshotV1, RemoteSnapshot, SyncBaseInput, SyncDisposition, SyncPlanOutcome,
+    TierOneCapabilities, VerifiedDocumentObject, VerifiedObjectEnvelope,
+    VerifiedSkillObjectCatalog, derive_lockfile, merge_manifests, plan_sync,
 };
+use kitrove_instructions::{InstructionBody, NativeInstructionRegion, StoredInstruction};
+use kitrove_mcp::{McpHttpsEndpoint, McpServer, McpServerName, StoredMcpServer};
 use kitrove_model::{
     Asset, AssetId, AssetKind, BindingName, ComponentProvenance, ContentClass, ContentHash,
-    EnvironmentManifest, Fidelity, HarnessId, NativeVariant, Pack, PortableContent, PortablePath,
-    RepositoryUrl, Revision, SchemaVersion, Source, SyncConflictCode, SyncConflictSubject,
-    SyncLimits,
+    EnvironmentManifest, Fidelity, FidelityEvidence, FidelityResult, HarnessId, NativeVariant,
+    Pack, PortableContent, PortablePath, RemoteRevision, RepositoryUrl, Revision, SchemaVersion,
+    Source, SyncConflictCode, SyncConflictSubject, SyncLimits,
+};
+use kitrove_prompt_commands::{
+    PromptArgumentMode, PromptBody, PromptCommand, PromptCommandName, StoredPromptCommand,
 };
 
 fn capabilities() -> TierOneCapabilities {
@@ -962,4 +970,430 @@ fn native_secret_metadata_is_rejected_during_derived_risk_recomputation() {
     .unwrap_err();
     assert_eq!(error.code(), "sync_merge.derived_risk_invalid");
     assert!(!error.to_string().contains(canary));
+}
+
+fn document_asset(
+    id: &str,
+    kind: AssetKind,
+    format: &str,
+    object: &VerifiedDocumentObject,
+) -> Asset {
+    let provenance = provenance(id, object.object_hash());
+    let provenance_id = provenance.provenance_id();
+    let mut asset = Asset {
+        id: AssetId::parse(id).unwrap(),
+        kind,
+        content_hash: ContentHash::digest(b"pending-document"),
+        provenance: BTreeMap::from([(provenance_id.clone(), provenance)]),
+        portable: Some(PortableContent {
+            format: format.to_owned(),
+            root: PortablePath::parse(format!("assets/{id}/portable")).unwrap(),
+            object_hash: object.object_hash().clone(),
+            provenance: provenance_id,
+        }),
+        native_variants: BTreeMap::new(),
+        compatibility: BTreeMap::from([(
+            HarnessId::Claude,
+            FidelityResult::exact(
+                Fidelity::Portable,
+                vec![FidelityEvidence::new("document.fixture", "verified object")],
+                "document/1",
+                None,
+            )
+            .unwrap(),
+        )]),
+        content_class: ContentClass::AgentActive,
+        required_bindings: BTreeSet::new(),
+    };
+    asset.refresh_content_hash();
+    asset
+}
+
+fn instruction(body: &str) -> VerifiedDocumentObject {
+    VerifiedDocumentObject::PortableInstruction(StoredInstruction::new(
+        InstructionBody::parse(body, 1024).unwrap(),
+    ))
+}
+
+#[test]
+fn unchanged_document_assets_survive_independent_skill_changes() {
+    let binding = BindingName::parse("company_mcp_token").unwrap();
+    let documents = [
+        (
+            "standing-instruction",
+            AssetKind::Instruction,
+            StoredInstruction::format(),
+            instruction("Keep changes small.\n"),
+        ),
+        (
+            "review-command",
+            AssetKind::Command,
+            StoredPromptCommand::format(),
+            VerifiedDocumentObject::PortablePromptCommand(StoredPromptCommand::new(
+                PromptCommand::try_new(
+                    PromptCommandName::parse("review-command").unwrap(),
+                    None,
+                    PromptBody::parse("Review carefully.\n", 1024).unwrap(),
+                    PromptArgumentMode::None,
+                )
+                .unwrap(),
+            )),
+        ),
+        (
+            "review-agent",
+            AssetKind::Agent,
+            StoredAgent::format(),
+            VerifiedDocumentObject::PortableAgent(StoredAgent::new(Agent::new(
+                AgentName::parse("review-agent").unwrap(),
+                AgentDescription::parse("Review changes").unwrap(),
+                AgentInstructions::parse("Review carefully.\n", 1024).unwrap(),
+            ))),
+        ),
+        (
+            "company-tools",
+            AssetKind::Mcp,
+            StoredMcpServer::format(),
+            VerifiedDocumentObject::PortableMcp(StoredMcpServer::new(
+                McpServer::new(
+                    McpServerName::parse("company-tools").unwrap(),
+                    McpHttpsEndpoint::parse("https://mcp.example.com/mcp").unwrap(),
+                    Some(binding.clone()),
+                )
+                .unwrap(),
+            )),
+        ),
+    ];
+    let mut base = empty_manifest();
+    let mut document_descriptors = BTreeSet::new();
+    base.required_bindings.insert(binding.clone());
+    for (id, kind, format, object) in &documents {
+        let mut asset = document_asset(id, *kind, format, object);
+        if *kind == AssetKind::Mcp {
+            asset.required_bindings.insert(binding.clone());
+            asset.refresh_content_hash();
+        }
+        document_descriptors.insert(
+            VerifiedObjectEnvelope::document(
+                asset.portable.as_ref().unwrap().root.clone(),
+                object.clone(),
+            )
+            .unwrap()
+            .descriptor()
+            .clone(),
+        );
+        base.assets.insert(asset.id.clone(), asset);
+    }
+    let native_id = AssetId::parse("native-instruction").unwrap();
+    let native_document = VerifiedDocumentObject::NativeInstruction(NativeInstructionRegion::new(
+        native_id.clone(),
+        b"<!-- kitrove:instruction native-instruction begin -->\nKeep changes small.\n<!-- kitrove:instruction native-instruction end -->".to_vec(),
+    ).unwrap());
+    let mut native_asset = document_asset(
+        native_id.as_str(),
+        AssetKind::Instruction,
+        NativeInstructionRegion::format(),
+        &native_document,
+    );
+    let provenance_id = native_asset.portable.take().unwrap().provenance;
+    native_asset.native_variants.insert(
+        HarnessId::Claude,
+        NativeVariant {
+            harness: HarnessId::Claude,
+            format: NativeInstructionRegion::format().to_owned(),
+            root: PortablePath::parse("assets/native-instruction/native/claude").unwrap(),
+            object_hash: native_document.object_hash().clone(),
+            content_class: ContentClass::AgentActive,
+            provenance: provenance_id,
+        },
+    );
+    native_asset.refresh_content_hash();
+    document_descriptors.insert(
+        VerifiedObjectEnvelope::document(
+            native_asset.native_variants[&HarnessId::Claude]
+                .root
+                .clone(),
+            native_document.clone(),
+        )
+        .unwrap()
+        .descriptor()
+        .clone(),
+    );
+    base.assets.insert(native_id, native_asset);
+    let p1 = portable("portable base");
+    let p2 = portable("portable local");
+    let n1 = native("native base", false);
+    let n2 = native("native remote", false);
+    let prov1 = provenance("base", &p1.tree().hash);
+    let prov2 = provenance("local", &p2.tree().hash);
+    let prov3 = provenance("remote", &n2.tree().hash);
+    // Unlike direct derivation tests, sync input fixtures must have valid recorded risk.
+    let verified_skill = |portable, native| {
+        let mut skill = asset(portable, native);
+        skill
+            .native_variants
+            .get_mut(&HarnessId::Claude)
+            .unwrap()
+            .content_class = ContentClass::AgentActive;
+        skill.content_class = ContentClass::AgentActive;
+        skill.refresh_content_hash();
+        skill
+    };
+    let review = verified_skill((&p1, &prov1), (&n1, &prov1));
+    let review_id = review.id.clone();
+    let retained = base.assets.clone();
+    base.assets.insert(review_id.clone(), review);
+    let base = with_pack(base, &["review", "standing-instruction", "company-tools"]);
+    let mut local = base.clone();
+    let mut updated_portable = verified_skill((&p2, &prov2), (&n1, &prov1));
+    let portable = updated_portable.portable.as_mut().unwrap();
+    portable.root = PortablePath::parse(format!(
+        "assets/review/updates/portable/blake3-{}",
+        portable
+            .object_hash
+            .as_str()
+            .strip_prefix("blake3:")
+            .unwrap()
+    ))
+    .unwrap();
+    updated_portable.refresh_content_hash();
+    local.assets.insert(review_id.clone(), updated_portable);
+    local.refresh_pack_revisions().unwrap();
+    let mut remote = base.clone();
+    let mut updated_native = verified_skill((&p1, &prov1), (&n2, &prov3));
+    let native = updated_native
+        .native_variants
+        .get_mut(&HarnessId::Claude)
+        .unwrap();
+    native.root = PortablePath::parse(format!(
+        "assets/review/updates/native/claude/blake3-{}",
+        native.object_hash.as_str().strip_prefix("blake3:").unwrap()
+    ))
+    .unwrap();
+    updated_native.refresh_content_hash();
+    remote.assets.insert(review_id.clone(), updated_native);
+    remote.refresh_pack_revisions().unwrap();
+    let catalog = VerifiedSkillObjectCatalog::new_with_documents(
+        [p1.clone(), p2.clone()],
+        [n1.clone(), n2.clone()],
+        [],
+        documents
+            .into_iter()
+            .map(|(_, _, _, object)| object)
+            .chain([native_document]),
+    )
+    .unwrap();
+
+    // Exercise the retained-base entry point with the exact object descriptors and transfer sets.
+    let snapshot =
+        |manifest: EnvironmentManifest, portable: StoredSkillTree, native: NativeSkillObject| {
+            let review = &manifest.assets[&review_id];
+            let mut descriptors = document_descriptors.clone();
+            descriptors.extend([
+                VerifiedObjectEnvelope::portable(
+                    review.portable.as_ref().unwrap().root.clone(),
+                    portable,
+                )
+                .unwrap()
+                .descriptor()
+                .clone(),
+                VerifiedObjectEnvelope::native(
+                    review.native_variants[&HarnessId::Claude].root.clone(),
+                    native,
+                )
+                .unwrap()
+                .descriptor()
+                .clone(),
+            ]);
+            PortableSnapshotV1::new(manifest, descriptors, SyncLimits::default()).unwrap()
+        };
+    let local_skill_hash = p2.tree().hash.clone();
+    let remote_skill_hash = n2.hash().clone();
+    let base_snapshot = snapshot(base, p1.clone(), n1.clone());
+    let local_snapshot = snapshot(local, p2, n1);
+    let remote_snapshot = snapshot(remote, p1, n2);
+    let outcome = plan_sync(
+        local_snapshot,
+        Some(SyncBaseInput::new(
+            base_snapshot,
+            RemoteRevision::parse("base-1").unwrap(),
+        )),
+        RemoteSnapshot::present(RemoteRevision::parse("remote-2").unwrap(), remote_snapshot),
+        &catalog,
+        &capabilities(),
+        SyncLimits::default(),
+    )
+    .unwrap();
+    let SyncPlanOutcome::Ready(plan) = outcome else {
+        panic!("unchanged documents blocked retained-base sync")
+    };
+    assert_eq!(plan.disposition(), SyncDisposition::Merge);
+    let merged = plan.merged().manifest();
+    for (id, expected) in &retained {
+        assert_eq!(&merged.assets[id], expected);
+    }
+    let merged_review = &merged.assets[&review_id];
+    assert_eq!(
+        merged_review.portable.as_ref().unwrap().object_hash,
+        local_skill_hash
+    );
+    assert_eq!(
+        merged_review.native_variants[&HarnessId::Claude].object_hash,
+        remote_skill_hash
+    );
+    assert_eq!(
+        merged.packs[&AssetId::parse("review-pack").unwrap()].members[&review_id],
+        merged_review.content_hash
+    );
+    assert_eq!(merged.required_bindings, BTreeSet::from([binding]));
+    assert_eq!(plan.upload().len(), 1);
+    assert_eq!(plan.download().len(), 1);
+    assert!(document_descriptors.is_subset(plan.merged().objects()));
+    assert_eq!(plan.merged().lockfile(), &derive_lockfile(merged).unwrap());
+}
+
+#[test]
+fn unchanged_document_assets_reject_unverified_risk_and_content() {
+    let object = instruction("Keep changes small.\n");
+    let asset = document_asset(
+        "standing-instruction",
+        AssetKind::Instruction,
+        StoredInstruction::format(),
+        &object,
+    );
+    let merge_error_code = |asset: Asset, documents| {
+        let manifest = manifest(asset);
+        let catalog =
+            VerifiedSkillObjectCatalog::new_with_documents([], [], [], documents).unwrap();
+        merge_manifests(
+            &manifest,
+            &manifest,
+            &manifest,
+            &catalog,
+            &capabilities(),
+            SyncLimits::default(),
+        )
+        .unwrap_err()
+        .code()
+    };
+    assert_eq!(
+        merge_error_code(asset.clone(), vec![]),
+        "sync_merge.object_missing"
+    );
+    let mut risk = asset.clone();
+    risk.content_class = ContentClass::DataOnly;
+    risk.refresh_content_hash();
+    assert_eq!(
+        merge_error_code(risk, vec![object.clone()]),
+        "sync_merge.derived_risk_mismatch"
+    );
+    let mut wrong_format = asset.clone();
+    wrong_format.portable.as_mut().unwrap().format = StoredAgent::format().to_owned();
+    wrong_format.refresh_content_hash();
+    assert_eq!(
+        merge_error_code(wrong_format, vec![object]),
+        "sync_merge.document_format_invalid"
+    );
+    let credential = instruction("api_key = sk-secret-value-1234567890\n");
+    let mut credential_asset = asset;
+    credential_asset.portable.as_mut().unwrap().object_hash = credential.object_hash().clone();
+    credential_asset.refresh_content_hash();
+    assert_eq!(
+        merge_error_code(credential_asset, vec![credential]),
+        "sync_merge.credential_content"
+    );
+}
+
+#[test]
+fn changed_new_deleted_and_metadata_only_documents_remain_conflicts() {
+    let object = instruction("Keep changes small.\n");
+    let original = document_asset(
+        "standing-instruction",
+        AssetKind::Instruction,
+        StoredInstruction::format(),
+        &object,
+    );
+    let replacement = instruction("Review carefully.\n");
+    let changed = document_asset(
+        "standing-instruction",
+        AssetKind::Instruction,
+        StoredInstruction::format(),
+        &replacement,
+    );
+    let mut metadata_only = original.clone();
+    metadata_only.portable = None;
+    metadata_only.provenance.clear();
+    metadata_only.refresh_content_hash();
+    let mut divergent = changed.clone();
+    divergent.portable.as_mut().unwrap().root =
+        PortablePath::parse("assets/standing-instruction/portable-divergent").unwrap();
+    divergent.refresh_content_hash();
+    let divergent = manifest(divergent);
+    let original = manifest(original);
+    let changed = manifest(changed);
+    let metadata_only = manifest(metadata_only);
+    let empty = empty_manifest();
+    let catalog =
+        VerifiedSkillObjectCatalog::new_with_documents([], [], [], [object, replacement]).unwrap();
+    for (base, local, remote, code) in [
+        (
+            &original,
+            &changed,
+            &original,
+            SyncConflictCode::ComponentUnsupported,
+        ),
+        (
+            &original,
+            &changed,
+            &changed,
+            SyncConflictCode::ComponentUnsupported,
+        ),
+        (
+            &empty,
+            &original,
+            &empty,
+            SyncConflictCode::ComponentUnsupported,
+        ),
+        (
+            &empty,
+            &original,
+            &original,
+            SyncConflictCode::ComponentUnsupported,
+        ),
+        (
+            &original,
+            &changed,
+            &divergent,
+            SyncConflictCode::DivergentComponent,
+        ),
+        (
+            &original,
+            &empty,
+            &original,
+            SyncConflictCode::DeletionUnsupported,
+        ),
+        (
+            &metadata_only,
+            &metadata_only,
+            &metadata_only,
+            SyncConflictCode::ComponentUnsupported,
+        ),
+    ] {
+        let result = merge_manifests(
+            base,
+            local,
+            remote,
+            &catalog,
+            &capabilities(),
+            SyncLimits::default(),
+        )
+        .unwrap();
+        assert!(
+            result
+                .conflicts()
+                .iter()
+                .any(|conflict| conflict.code == code)
+        );
+        assert!(result.merged_manifest().is_none());
+        assert!(result.merged_lock().is_none());
+    }
 }
