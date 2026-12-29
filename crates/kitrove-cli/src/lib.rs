@@ -230,7 +230,7 @@ fn run(arguments: impl IntoIterator<Item = OsString>) -> u8 {
                 return 1;
             }
         },
-        Command::Plan(arguments) => match run_plan(arguments) {
+        Command::Plan(arguments) => match run_plan(arguments, non_interactive) {
             Ok(completed) => {
                 out!("{}", completed.output);
                 return completed.status;

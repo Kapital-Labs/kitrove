@@ -41,7 +41,13 @@ use crate::version_probe::MaterializationVersionProbes;
 
 const MAX_CONTROL_BYTES: usize = 32 * 1024 * 1024;
 
-pub(crate) fn run_plan(arguments: MaterializeArgs) -> Result<CompletedCommand, CliError> {
+pub(crate) fn run_plan(
+    arguments: MaterializeArgs,
+    non_interactive: bool,
+) -> Result<CompletedCommand, CliError> {
+    if non_interactive {
+        crate::batch_recovery::require_no_pending_batch("apply.recovery_required")?;
+    }
     plan(arguments, false)
 }
 

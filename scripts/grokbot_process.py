@@ -166,7 +166,7 @@ def run_cli(config, arguments, cancelled=lambda: False):
         'USERPROFILE': str(config.root/'home'), 'KITROVE_STATE_HOME': str(config.root/'state'),
         'LANG': 'C', 'LC_ALL': 'C', 'NO_COLOR': '1', 'GIT_TERMINAL_PROMPT': '0'}
     try:
-        process = subprocess.Popen([str(config.executable), '--json-errors', *arguments,
+        process = subprocess.Popen([str(config.executable), '--json-errors', '--non-interactive', *arguments,
             '--environment', str(config.root/'collection'), '--json'], cwd=config.root,
             env=environment, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
             stderr=subprocess.PIPE, start_new_session=True)

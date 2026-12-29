@@ -9,9 +9,9 @@ its synthetic-only POSIX scope, fixed limits and remaining connection gate.
 
 | Prototype tool | Inputs from the Bot | Existing CLI operation |
 | --- | --- | --- |
-| `list_packs` | No path or command | `kitrove --json-errors pack list --environment <configured collection> --json` |
-| `inspect_pack` | One pack ID | `kitrove --json-errors pack inspect --pack <id> --environment <configured collection> --json` |
-| `preview_pack` | Pack ID and one allowed target | `kitrove --json-errors plan --pack <id> --target <target> --scope user --environment <configured collection> --json` |
+| `list_packs` | No path or command | `kitrove --json-errors --non-interactive pack list --environment <configured collection> --json` |
+| `inspect_pack` | One pack ID | `kitrove --json-errors --non-interactive pack inspect --pack <id> --environment <configured collection> --json` |
+| `preview_pack` | Pack ID and one allowed target | `kitrove --json-errors --non-interactive plan --pack <id> --target <target> --scope user --environment <configured collection> --json` |
 
 The pilot supports authored packs, ordinary text skills and the four existing targets. An advanced
 member that needs version evidence or trust can refuse; the wrapper must preserve
